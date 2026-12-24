@@ -42,7 +42,7 @@ internal sealed class RecordingOverlay : Form
         StartPosition = FormStartPosition.Manual;
         TopMost = true;
         DoubleBuffered = true;
-        BackColor = Color.FromArgb(24, 24, 27);
+        BackColor = Brand.Graphite;
         Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point);
         _animation.Tick += (_, _) => Animate();
         _errorDismiss.Tick += (_, _) =>
@@ -210,8 +210,8 @@ internal sealed class RecordingOverlay : Form
         var scale = DeviceDpi / 96f;
         var bounds = new RectangleF(0.5f, 0.5f, Width - 1, Height - 1);
         using (var path = RoundedRect(bounds, bounds.Height / 2))
-        using (var fill = new SolidBrush(Color.FromArgb(24, 24, 27)))
-        using (var border = new Pen(Color.FromArgb(70, 70, 76), 1))
+        using (var fill = new SolidBrush(Brand.Graphite))
+        using (var border = new Pen(Brand.Purple, 1))
         {
             g.FillPath(fill, path);
             g.DrawPath(border, path);
@@ -228,7 +228,7 @@ internal sealed class RecordingOverlay : Form
                 DrawDots(g, Width / 2f, centerY, scale, Color.FromArgb(200, 200, 205));
                 break;
             case OverlayState.Transcribing:
-                DrawDots(g, Width / 2f, centerY, scale, Color.FromArgb(120, 170, 255));
+                DrawDots(g, Width / 2f, centerY, scale, Brand.Teal);
                 break;
             case OverlayState.Error:
             {
@@ -247,7 +247,7 @@ internal sealed class RecordingOverlay : Form
                 g.FillEllipse(red, x + ((9 * scale) - dot) / 2, centerY - (dot / 2), dot, dot);
                 x += 18 * scale;
                 x = DrawBadge(g, _mode.BadgeTitle(), x, centerY, scale, Color.FromArgb(58, 58, 64));
-                if (_isCommandMode) x = DrawBadge(g, "Edit", x, centerY, scale, Color.FromArgb(88, 64, 160));
+                if (_isCommandMode) x = DrawBadge(g, "Edit", x, centerY, scale, Brand.Purple);
                 var right = Width - (14 * scale);
                 if (_mode == RecordingTriggerMode.Toggle)
                 {
@@ -296,7 +296,7 @@ internal sealed class RecordingOverlay : Form
         var width = right - left;
         if (width <= 0) return;
         var step = width / LevelCount;
-        using var brush = new SolidBrush(Color.FromArgb(235, 235, 240));
+        using var brush = new SolidBrush(Brand.Light);
         for (var i = 0; i < LevelCount; i++)
         {
             var h = Math.Max(2 * scale, _levels[i] * 22 * scale);

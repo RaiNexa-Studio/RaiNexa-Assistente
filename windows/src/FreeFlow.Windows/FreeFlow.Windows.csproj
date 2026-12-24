@@ -8,9 +8,9 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>FreeFlow.Windows</RootNamespace>
-    <AssemblyName>FreeFlow</AssemblyName>
+    <AssemblyName>RaiNexa</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\FreeFlow.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\Rainexa.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <ApplicationUseCompatibleTextRendering>false</ApplicationUseCompatibleTextRendering>
@@ -33,6 +33,7 @@
     <ProjectReference Include="..\FreeFlow.Core\FreeFlow.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Assets\FreeFlow.ico" LogicalName="FreeFlow.ico" />
+    <EmbeddedResource Include="Assets\Rainexa.ico" LogicalName="Rainexa.ico" />
+    <EmbeddedResource Include="Assets\logo.png" LogicalName="logo.png" />
   </ItemGroup>
 </Project>

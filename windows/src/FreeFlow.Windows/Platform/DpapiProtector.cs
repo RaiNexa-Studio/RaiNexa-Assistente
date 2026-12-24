@@ -25,7 +25,7 @@ internal sealed class DpapiProtector : ISecretProtector
             var entropyBlob = new DATA_BLOB { cbData = Entropy.Length, pbData = entropyHandle.AddrOfPinnedObject() };
             DATA_BLOB outBlob;
             var ok = protect
-                ? CryptProtectData(ref inBlob, "FreeFlow", ref entropyBlob, IntPtr.Zero, IntPtr.Zero, CRYPTPROTECT_UI_FORBIDDEN, out outBlob)
+                ? CryptProtectData(ref inBlob, "RaiNexa", ref entropyBlob, IntPtr.Zero, IntPtr.Zero, CRYPTPROTECT_UI_FORBIDDEN, out outBlob)
                 : CryptUnprotectData(ref inBlob, IntPtr.Zero, ref entropyBlob, IntPtr.Zero, IntPtr.Zero, CRYPTPROTECT_UI_FORBIDDEN, out outBlob);
             if (!ok) throw new Win32Exception(Marshal.GetLastWin32Error());
             try

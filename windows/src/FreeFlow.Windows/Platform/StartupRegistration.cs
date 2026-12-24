@@ -6,7 +6,7 @@ namespace FreeFlow.Windows.Platform;
 internal static class StartupRegistration
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "FreeFlow";
+    private const string ValueName = "RaiNexa";
 
     private static string? Command => Environment.ProcessPath is { } path ? $"\"{path}\"" : null;
 

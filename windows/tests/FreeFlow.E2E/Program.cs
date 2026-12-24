@@ -24,7 +24,7 @@ internal static class Program
     {
         if (args.Length < 1 || !File.Exists(args[0]))
         {
-            Console.WriteLine("usage: FreeFlow.E2E <path to FreeFlow.exe> [artifacts dir]");
+            Console.WriteLine("usage: FreeFlow.E2E <path to RaiNexa.exe> [artifacts dir]");
             return 2;
         }
 
@@ -52,7 +52,7 @@ internal static class Program
             Thread.Sleep(4000);
             Check(!app.HasExited, "FreeFlow is still running 4 s after start");
             if (app.HasExited) return Finish();
-            Check(!VisibleWindowTitles(app.Id).Contains("FreeFlow Setup"), "Setup window not shown (API key loaded from encrypted store)");
+            Check(!VisibleWindowTitles(app.Id).Contains("RaiNexa Setup"), "Setup window not shown (API key loaded from encrypted store)");
 
             // 1) Hold-to-talk dictation into Notepad.
             Focus(notepadWindow);
@@ -99,7 +99,7 @@ internal static class Program
             using (var second = StartFreeFlow(exe, dataDir, audioPath))
             {
                 Thread.Sleep(3000);
-                var dialog = !second.HasExited && VisibleWindowTitles(second.Id).Contains("FreeFlow");
+                var dialog = !second.HasExited && VisibleWindowTitles(second.Id).Contains("RaiNexa");
                 Screenshot("4-second-instance");
                 Check(dialog, "Second instance shows the 'already running' message");
                 if (!second.HasExited) second.Kill();

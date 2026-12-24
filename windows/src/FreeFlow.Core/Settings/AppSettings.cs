@@ -32,7 +32,7 @@ public sealed class AppSettings
         ("th", "Thai"), ("id", "Indonesian"), ("ro", "Romanian"), ("hu", "Hungarian"), ("ca", "Catalan"),
     ];
 
-    public int SchemaVersion { get; set; } = 1;
+    public int SchemaVersion { get; set; } = 2;
     public bool HasCompletedSetup { get; set; }
     public string ApiBaseUrl { get; set; } = Services.ProviderUrls.DefaultBaseUrl;
     public string TranscriptionApiUrl { get; set; } = "";
@@ -49,11 +49,24 @@ public sealed class AppSettings
     public ShortcutBinding? SavedCopyAgainCustomShortcut { get; set; }
 
     /// <summary>"api" (key), "claude" or "codex" (signed-in command line tool). Transcription always uses the API.</summary>
-    public string AiProvider { get; set; } = Services.AiProviders.Api;
+    public string AiProvider { get; set; } = Services.AiProviders.Claude;
     public string CliModel { get; set; } = "";
     public bool VoiceControlEnabled { get; set; } = true;
-    public string VoiceControlWakeWord { get; set; } = "computador";
+    public string VoiceControlWakeWord { get; set; } = "rainexa, nexa, computador";
     public bool VoiceControlPowerShellAllowed { get; set; }
+    public string AgentModel { get; set; } = "";
+    public bool AgentAutonomous { get; set; }
+    /// <summary>Zero means no limit.</summary>
+    public int AgentMaxSteps { get; set; }
+    /// <summary>Empty = same as <see cref="AiProvider"/>; "api" = the API key's vision model.</summary>
+    public string AgentProvider { get; set; } = "";
+    public bool AgentModeChosen { get; set; }
+    public string Routines { get; set; } = "";
+    public bool ThinkWhileSpeaking { get; set; } = true;
+
+    /// <summary>The microphone stays open and answers to its name, without a shortcut.</summary>
+    public bool AlwaysListening { get; set; } = true;
+    public bool SpeakReplies { get; set; } = true;
 
     public bool CommandModeEnabled { get; set; }
     public CommandModeStyle CommandModeStyle { get; set; } = CommandModeStyle.Automatic;
@@ -110,9 +123,21 @@ public sealed class AppSettings
         HoldShortcut = (HoldShortcut ?? ShortcutBinding.DefaultHold).NormalizedForStorageMigration();
         ToggleShortcut = (ToggleShortcut ?? ShortcutBinding.DefaultToggle).NormalizedForStorageMigration();
         CopyAgainShortcut = (CopyAgainShortcut ?? ShortcutBinding.Disabled).NormalizedForStorageMigration();
+        // Version 1 saved "api" before the Claude subscription became the default.
+        if (SchemaVersion < 2)
+        {
+            AiProvider = Services.AiProviders.Claude;
+            if (VoiceControlWakeWord == "computador") VoiceControlWakeWord = "rainexa, nexa, computador";
+            SchemaVersion = 2;
+        }
+
         AiProvider = Services.AiProviders.Normalize(AiProvider);
+        AgentModel = (AgentModel ?? "").Trim();
+        AgentMaxSteps = Math.Max(AgentMaxSteps, 0);
+        AgentProvider = AgentProvider is Services.AiProviders.Api or Services.AiProviders.Claude or Services.AiProviders.Codex or Services.AiProviders.Gemini ? AgentProvider : "";
+        Routines ??= "";
         CliModel = (CliModel ?? "").Trim();
-        VoiceControlWakeWord = string.IsNullOrWhiteSpace(VoiceControlWakeWord) ? "computador" : VoiceControlWakeWord.Trim();
+        VoiceControlWakeWord = string.IsNullOrWhiteSpace(VoiceControlWakeWord) ? "rainexa, nexa, computador" : VoiceControlWakeWord.Trim();
         CustomVocabulary ??= "";
         CustomSystemPrompt ??= "";
         CustomContextPrompt ??= "";

@@ -22,7 +22,7 @@ internal static class TrayIcons
 
     private static Icon LoadAppIcon()
     {
-        using var stream = typeof(TrayIcons).Assembly.GetManifestResourceStream("FreeFlow.ico");
+        using var stream = typeof(TrayIcons).Assembly.GetManifestResourceStream("Rainexa.ico");
         return stream is null ? (Icon)SystemIcons.Application.Clone() : new Icon(stream);
     }
 

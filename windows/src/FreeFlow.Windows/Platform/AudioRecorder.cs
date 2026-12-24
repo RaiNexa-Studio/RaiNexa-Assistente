@@ -50,6 +50,9 @@ internal sealed class AudioRecorder : IDisposable
     /// </summary>
     public byte[]? TestInputPcm { get; init; }
 
+    /// <summary>False for an always-open microphone, which only streams and must not pile up audio in memory.</summary>
+    public bool KeepsRecording { get; init; } = true;
+
     public bool IsRecording
     {
         get { lock (_lock) return _thread is not null; }
@@ -107,7 +110,7 @@ internal sealed class AudioRecorder : IDisposable
             _finished = new TaskCompletionSource<RecordingResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
             _event = new AutoResetEvent(false);
             var deviceIndex = ResolveDeviceIndex(deviceId);
-            _thread = new Thread(() => { if (TestInputPcm is { } pcm) TestCaptureLoop(pcm); else CaptureLoop(deviceIndex); }) { IsBackground = true, Name = "FreeFlow audio capture", Priority = ThreadPriority.Highest };
+            _thread = new Thread(() => { if (TestInputPcm is { } pcm) TestCaptureLoop(pcm); else CaptureLoop(deviceIndex); }) { IsBackground = true, Name = "RaiNexa audio capture", Priority = ThreadPriority.Highest };
             _thread.Start();
             opened = _opened.Task;
         }
@@ -290,7 +293,7 @@ internal sealed class AudioRecorder : IDisposable
                 Marshal.Copy(header.lpData, chunk, 0, recorded);
                 if (!_discard)
                 {
-                    _captured.Write(chunk, 0, recorded);
+                    if (KeepsRecording) _captured.Write(chunk, 0, recorded);
                     if (!_anyNonZeroSample && chunk.Any(b => b != 0)) _anyNonZeroSample = true;
                     try
                     {

@@ -37,7 +37,7 @@ internal sealed class KeyboardHook : IDisposable
         if (_thread is not null) return;
         _started.Reset();
         _startError = null;
-        _thread = new Thread(Run) { IsBackground = true, Name = "FreeFlow keyboard hook", Priority = ThreadPriority.AboveNormal };
+        _thread = new Thread(Run) { IsBackground = true, Name = "RaiNexa keyboard hook", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
         _started.Wait(TimeSpan.FromSeconds(5));
         if (_startError is not null)

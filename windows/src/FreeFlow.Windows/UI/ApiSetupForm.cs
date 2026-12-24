@@ -15,6 +15,7 @@ internal sealed class ApiSetupForm : Form
     private readonly TextBox _transcriptionKey;
     private readonly ComboBox _microphone;
     private readonly CheckBox _launchAtLogin;
+    private readonly CheckBox _alwaysListening;
     private readonly Button _save;
     private readonly Label _status;
 
@@ -22,44 +23,49 @@ internal sealed class ApiSetupForm : Form
     {
         _controller = controller;
         var settings = controller.Settings;
-        Text = "FreeFlow Setup";
+        Text = "RaiNexa Setup";
         Icon = TrayIcons.AppIcon;
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = SystemFonts.MessageBoxFont ?? Font;
-        ClientSize = new Size(640, 520);
+        ClientSize = new Size(660, 640);
         MinimumSize = new Size(560, 480);
 
         var grid = FormLayout.Grid();
-        FormLayout.Header(grid, "Welcome to FreeFlow");
-        FormLayout.Note(grid, "Hold Right Ctrl, speak, and release: FreeFlow transcribes, cleans up, and pastes the text where your cursor is. "
-            + "FreeFlow uses your own API key (Groq by default, free tier available) — audio and text go only to the provider you configure.");
-        var link = new LinkLabel { Text = "Get a free Groq API key (console.groq.com/keys)", AutoSize = true, Margin = new Padding(22, 0, 3, 8) };
+        FormLayout.Header(grid, "Bem-vindo à RaiNexa");
+        FormLayout.Note(grid, "Diga \"Rainexa\" e o que você quer: ela olha a tela e faz. Para ditar um texto, segure Ctrl direito, fale e solte. "
+            + "O áudio vai para o serviço configurado aqui (Groq, com uso gratuito).");
+        var link = new LinkLabel { Text = "Criar minha chave gratuita do Groq (console.groq.com/keys)", AutoSize = true, LinkColor = Brand.Teal, Margin = new Padding(22, 0, 3, 8) };
         link.LinkClicked += (_, _) => FormLayout.OpenUrl("https://console.groq.com/keys");
         grid.RowCount++;
         grid.Controls.Add(link, 0, grid.RowCount - 1);
         grid.SetColumnSpan(link, 2);
 
-        FormLayout.Header(grid, "Provider");
-        _apiKey = FormLayout.Row(grid, "API key", new TextBox { UseSystemPasswordChar = true, Text = controller.ApiKey });
-        _baseUrl = FormLayout.Row(grid, "API base URL", new TextBox { Text = settings.ApiBaseUrl },
-            "OpenAI-compatible endpoint. Leave as is for Groq.");
-        _transcriptionUrl = FormLayout.Row(grid, "Transcription URL", new TextBox { Text = settings.TranscriptionApiUrl, PlaceholderText = "Optional — defaults to the API base URL" });
-        _transcriptionKey = FormLayout.Row(grid, "Transcription key", new TextBox { UseSystemPasswordChar = true, Text = controller.TranscriptionApiKey, PlaceholderText = "Optional — defaults to the API key" });
+        FormLayout.Header(grid, "Chave que transforma sua voz em texto");
+        _apiKey = FormLayout.Row(grid, "Chave (API key)", new TextBox { UseSystemPasswordChar = true, Text = controller.ApiKey });
+        _baseUrl = FormLayout.Row(grid, "Endereço da API", new TextBox { Text = settings.ApiBaseUrl },
+            "Para o Groq, deixe como está.");
+        _transcriptionUrl = FormLayout.Row(grid, "URL de transcrição", new TextBox { Text = settings.TranscriptionApiUrl, PlaceholderText = "Opcional: usa o endereço acima" });
+        _transcriptionKey = FormLayout.Row(grid, "Chave de transcrição", new TextBox { UseSystemPasswordChar = true, Text = controller.TranscriptionApiKey, PlaceholderText = "Opcional: usa a chave acima" });
 
-        FormLayout.Header(grid, "Microphone");
-        _microphone = FormLayout.Row(grid, "Input device", MicrophoneChoice(settings.SelectedMicrophoneId),
-            "If recording fails, allow desktop apps to use the microphone in Windows Settings › Privacy › Microphone.");
-        _launchAtLogin = FormLayout.Check(grid, "Launch FreeFlow when I sign in", SafeStartupEnabled());
+        FormLayout.Header(grid, "Microfone");
+        _microphone = FormLayout.Row(grid, "Dispositivo", MicrophoneChoice(settings.SelectedMicrophoneId),
+            "Se não gravar, libere o microfone para aplicativos em Configurações do Windows › Privacidade › Microfone.");
+        _launchAtLogin = FormLayout.Check(grid, "Abrir a RaiNexa quando o Windows iniciar", SafeStartupEnabled());
+
+        _alwaysListening = FormLayout.Check(grid, "Modo conversa: microfone sempre ouvindo", settings.AlwaysListening,
+            "Chame \"Rainexa\" a qualquer momento. Para achar o nome, o começo de cada fala perto do microfone (até 2 segundos) vai para o Groq.");
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 48, Padding = new Padding(8) };
-        _save = new Button { Text = "Validate && Save", AutoSize = true };
-        var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
+        _save = new Button { Text = "Validar e salvar", AutoSize = true };
+        var cancel = new Button { Text = "Cancelar", AutoSize = true, DialogResult = DialogResult.Cancel };
         _status = new Label { AutoSize = true, Margin = new Padding(3, 9, 12, 3) };
         buttons.Controls.AddRange([_save, cancel, _status]);
         _save.Click += async (_, _) => await SaveAsync();
         Controls.Add(grid);
         Controls.Add(buttons);
+        Controls.Add(Brand.Header());
+        Brand.Accent(_save);
         AcceptButton = _save;
         CancelButton = cancel;
     }
@@ -95,13 +101,13 @@ internal sealed class ApiSetupForm : Form
     private async Task SaveAsync()
     {
         _save.Enabled = false;
-        _status.Text = "Validating…";
+        _status.Text = "Validando…";
         try
         {
             var validated = await ApiConfigurationSaveFlow.ValidateAsync(_apiKey.Text, _baseUrl.Text, _transcriptionUrl.Text, _transcriptionKey.Text).ConfigureAwait(true);
             if (validated is null)
             {
-                _status.Text = "Invalid API key or URL — check and try again.";
+                _status.Text = "Chave ou endereço inválido. Confira e tente de novo.";
                 return;
             }
 
@@ -109,6 +115,7 @@ internal sealed class ApiSetupForm : Form
             settings.ApiBaseUrl = validated.BaseUrl;
             settings.TranscriptionApiUrl = validated.TranscriptionApiUrl;
             settings.SelectedMicrophoneId = FormLayout.Selected(_microphone, "");
+            settings.AlwaysListening = _alwaysListening.Checked;
             settings.HasCompletedSetup = true;
             _controller.ApplySettings(settings, validated.ApiKey, validated.TranscriptionApiKey);
             try

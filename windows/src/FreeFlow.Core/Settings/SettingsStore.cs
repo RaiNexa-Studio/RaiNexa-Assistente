@@ -22,6 +22,7 @@ public static class SecretKeys
 {
     public const string ApiKey = "groq_api_key";
     public const string TranscriptionApiKey = "transcription_api_key";
+    public const string GeminiApiKey = "gemini_api_key";
 }
 
 /// <summary>

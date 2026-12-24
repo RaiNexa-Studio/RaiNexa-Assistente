@@ -94,10 +94,39 @@ internal static class ForegroundContext
                 completion.TrySetResult(null);
             }
         })
-        { IsBackground = true, Name = "FreeFlow selection reader" };
+        { IsBackground = true, Name = "RaiNexa selection reader" };
         thread.SetApartmentState(ApartmentState.MTA);
         thread.Start();
         return completion.Task.WaitAsync(timeout).ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : null, TaskScheduler.Default);
+    }
+
+    /// <summary>Whole text of the front window's document (browser page, PDF, Word), or null when the app does not expose it.</summary>
+    public static Task<string?> PageTextAsync(TimeSpan timeout)
+    {
+        const int maxLength = 24_000;
+        var window = GetForegroundWindow();
+        var work = Task.Run(() =>
+        {
+            try
+            {
+                var root = AutomationElement.FromHandle(window);
+                var documents = root.FindAll(TreeScope.Subtree, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
+                var best = "";
+                foreach (AutomationElement document in documents)
+                {
+                    if (document.Current.IsOffscreen || !document.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) continue;
+                    var text = ((TextPattern)pattern).DocumentRange.GetText(maxLength).Trim();
+                    if (text.Length > best.Length) best = text;
+                }
+
+                return best.Length < 20 ? null : best;
+            }
+            catch (Exception ex) when (ex is ElementNotAvailableException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException)
+            {
+                return null;
+            }
+        });
+        return work.WaitAsync(timeout).ContinueWith(t => t.IsCompletedSuccessfully ? t.Result : null, TaskScheduler.Default);
     }
 
     private static string? ReadSelectedText()

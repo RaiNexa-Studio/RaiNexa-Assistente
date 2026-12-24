@@ -6,8 +6,6 @@ namespace FreeFlow.Windows.UI;
 /// <summary>Notification-area icon and menu. Port of the macOS MenuBarView.</summary>
 internal sealed class TrayApplicationContext : ApplicationContext
 {
-    public const string ReleasesUrl = "https://github.com/blackenedstrang/freeflow/releases";
-
     private readonly AppController _controller;
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _statusItem = new() { Enabled = false };
@@ -16,6 +14,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _lastTranscriptItem = new() { Enabled = false };
     private readonly ToolStripMenuItem _microphoneMenu = new("Microphone");
     private readonly ToolStripMenuItem _launchAtLoginItem = new("Launch at Login");
+    private readonly ToolStripMenuItem _listenItem = new("Modo conversa (sempre ouvindo)");
     private SettingsForm? _settingsForm;
     private ApiSetupForm? _setupForm;
 
@@ -24,9 +23,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _controller = controller;
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
         var menu = new ContextMenuStrip();
-        menu.Items.Add(new ToolStripMenuItem($"FreeFlow v{version}") { Enabled = false });
+        menu.Items.Add(new ToolStripMenuItem($"RaiNexa v{version}") { Enabled = false });
         menu.Items.Add(_statusItem);
         menu.Items.Add(new ToolStripSeparator());
+        _listenItem.Click += (_, _) =>
+        {
+            var settings = _controller.Settings;
+            settings.AlwaysListening = !settings.AlwaysListening;
+            _controller.ApplySettings(settings, _controller.ApiKey, _controller.TranscriptionApiKey);
+        };
+        menu.Items.Add(_listenItem);
         _recordItem.Click += (_, _) => _controller.ToggleRecording();
         menu.Items.Add(_recordItem);
         _pasteAgainItem.Click += (_, _) => _controller.PasteLastTranscript();
@@ -40,12 +46,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(_launchAtLoginItem);
         menu.Items.Add("Re-run Setup…", null, (_, _) => ShowSetup());
         menu.Items.Add("Settings…", null, (_, _) => ShowSettings(0));
-        menu.Items.Add("Check for Updates…", null, (_, _) => FormLayout.OpenUrl(ReleasesUrl));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Quit FreeFlow", null, (_, _) => ExitThread());
+        menu.Items.Add("Quit RaiNexa", null, (_, _) => ExitThread());
         menu.Opening += (_, _) => RefreshMenu();
 
-        _tray = new NotifyIcon { Icon = TrayIcons.Idle, ContextMenuStrip = menu, Visible = true, Text = "FreeFlow" };
+        _tray = new NotifyIcon { Icon = TrayIcons.Idle, ContextMenuStrip = menu, Visible = true, Text = "RaiNexa" };
         _tray.MouseClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left) ShowSettings(0);
@@ -60,7 +65,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         var status = _controller.ErrorMessage is { Length: > 0 } error && _controller.Status == "Error" ? "Error: " + error : _controller.Status;
         _statusItem.Text = status.Length > 80 ? status[..77] + "…" : status;
-        var tip = "FreeFlow — " + status;
+        _listenItem.Checked = _controller.IsListening;
+        var tip = "RaiNexa — " + (_controller.IsListening && status == "Ready" ? "Ouvindo. Diga: Rainexa..." : status);
         _tray.Text = tip.Length > 127 ? tip[..126] : tip;
         _tray.Icon = _controller.IsRecording ? TrayIcons.Recording : _controller.IsTranscribing ? TrayIcons.Transcribing : TrayIcons.Idle;
         _recordItem.Text = _controller.IsRecording ? "Stop Recording" : "Start Dictating";
@@ -106,14 +112,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
-            _tray.ShowBalloonTip(4000, "FreeFlow", "Could not change the startup setting.", ToolTipIcon.Warning);
+            _tray.ShowBalloonTip(4000, "RaiNexa", "Could not change the startup setting.", ToolTipIcon.Warning);
         }
     }
 
     private void AddClipboardWord()
     {
         var added = _controller.AddClipboardToVocabulary();
-        _tray.ShowBalloonTip(3000, "FreeFlow", added is null ? "Copy a word first, then choose this again." : "Added to vocabulary: " + added, ToolTipIcon.Info);
+        _tray.ShowBalloonTip(3000, "RaiNexa", added is null ? "Copy a word first, then choose this again." : "Added to vocabulary: " + added, ToolTipIcon.Info);
     }
 
     private void ShowSetup()

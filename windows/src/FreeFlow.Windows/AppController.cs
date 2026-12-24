@@ -16,7 +16,7 @@ namespace FreeFlow.Windows;
 /// The dictation pipeline: shortcut → record → transcribe → clean up → paste. Port of the
 /// orchestration in Sources/AppState.swift. Every member runs on the UI thread unless noted.
 /// </summary>
-internal sealed class AppController : IDisposable
+internal sealed partial class AppController : IDisposable
 {
     public const int MaxPipelineHistoryCount = 20;
     private static readonly TimeSpan MinimumRecordingDuration = TimeSpan.FromMilliseconds(200);
@@ -89,6 +89,7 @@ internal sealed class AppController : IDisposable
         _settings = store.LoadSettings();
         _apiKey = store.GetSecret(SecretKeys.ApiKey);
         _transcriptionApiKey = store.GetSecret(SecretKeys.TranscriptionApiKey);
+        GeminiApiKey = store.GetSecret(SecretKeys.GeminiApiKey);
         _history = new PipelineHistoryStore(store.DirectoryPath, new DpapiProtector());
         _cooldowns = new LlmCooldownManager(store);
         _hotkeys = new HotkeyManager(SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext());
@@ -148,6 +149,8 @@ internal sealed class AppController : IDisposable
     {
         _overlay.CreateControl();
         _ = _overlay.Handle; // Create the native window on the UI thread now.
+        StartConversation();
+        StartRoutines();
         RestartHotkeys();
     }
 
@@ -172,6 +175,7 @@ internal sealed class AppController : IDisposable
         }
 
         RestartHotkeys();
+        ApplyListening();
         StateChanged?.Invoke();
     }
 
@@ -266,10 +270,15 @@ internal sealed class AppController : IDisposable
         {
             CancelToggleSession();
         }
+        else if (_talk.Current is not null)
+        {
+            _speaker.Stop();
+            _talk.Pause("Parei. Quando quiser, é só dizer: continua.");
+        }
     }
 
     private void UpdateEscapeFlag() =>
-        _escapeHandledFlag = _isTranscribing || _pendingStartMode == RecordingTriggerMode.Toggle || _activeMode == RecordingTriggerMode.Toggle;
+        _escapeHandledFlag = _isTranscribing || _talk?.Current is not null || _pendingStartMode == RecordingTriggerMode.Toggle || _activeMode == RecordingTriggerMode.Toggle;
 
     /// <summary>Menu / tray: start or stop a toggle recording.</summary>
     public void ToggleRecording()
@@ -350,7 +359,7 @@ internal sealed class AppController : IDisposable
         if (!HasApiKey)
         {
             _shortcutSession.Reset();
-            ShowError("Add your API key in FreeFlow settings first.", "API key required");
+            ShowError("Add your API key in RaiNexa settings first.", "API key required");
             return;
         }
 
@@ -424,10 +433,12 @@ internal sealed class AppController : IDisposable
         _overlay.ShowRecording(_activeMode ?? mode, _intentIsCommand, _settings.ShowRecordingTimer);
         PlaySound(AlertSound.Start);
         if (_settings.ContextCaptureEnabled) StartContextCapture();
+        StartPartials(sessionId);
     }
 
     private void HandleRecordingFailure(string message)
     {
+        CancelEarlyStart();
         _recorder.Cancel();
         TearDownRealtime();
         InvalidateContext();
@@ -508,6 +519,7 @@ internal sealed class AppController : IDisposable
     private void CancelToggleSession()
     {
         if (_pendingStartMode != RecordingTriggerMode.Toggle && _activeMode != RecordingTriggerMode.Toggle) return;
+        CancelEarlyStart();
         _insertionGeneration++;
         CancelPendingShortcutStart();
         _shortcutSession.Reset();
@@ -530,6 +542,7 @@ internal sealed class AppController : IDisposable
     private void CancelTranscription()
     {
         if (!_isTranscribing) return;
+        CancelEarlyStart();
         _insertionGeneration++;
         _transcriptionCts?.Cancel();
         _transcriptionCts = null;
@@ -677,6 +690,7 @@ internal sealed class AppController : IDisposable
 
     private void StopAndTranscribe()
     {
+        StopPartials();
         CancelPendingShortcutStart();
         _shortcutSession.Reset();
         var preserveExactWording = _cleanupSession.PreserveExactWording ?? _settings.PreserveExactWording;
@@ -784,7 +798,7 @@ internal sealed class AppController : IDisposable
             if (_settings.VoiceControlEnabled && !intent.IsCommandMode
                 && VoiceControl.ExtractCommand(bootstrap, _settings.VoiceControlWakeWord) is { } command)
             {
-                await RunVoiceCommandAsync(command, session, audioFileName, ct).ConfigureAwait(true);
+                await RunVoiceCommandAsync(command, audioFileName, ct).ConfigureAwait(true);
                 return;
             }
 
@@ -866,6 +880,8 @@ internal sealed class AppController : IDisposable
         }
         finally
         {
+            // Still set only when the final transcript was not a command after all, or nothing usable was recorded.
+            CancelEarlyStart();
             session.Realtime?.Dispose();
         }
     }
@@ -920,78 +936,224 @@ internal sealed class AppController : IDisposable
         ResolvedTranscriptionLanguage,
         AppSettings.EffectiveTimeout(_settings.TranscriptionTimeoutSeconds));
 
-    private PostProcessingService MakePostProcessingService() => new(
-        _apiKey,
-        _settings.ApiBaseUrl,
-        _cooldowns,
-        _settings.PostProcessingModel,
-        _settings.PostProcessingFallbackModel,
-        _settings.InstructionExecutionGuardEnabled,
-        TextTimeoutSeconds,
-        TextTransport);
-
-    private bool UsesCli => _settings.AiProvider != AiProviders.Api;
-
-    private LlmTransport? TextTransport => UsesCli ? CliLlm.Transport(_settings.AiProvider, _settings.CliModel) : null;
-
-    // The command line tools start a process per request, so they get at least a minute.
-    private double TextTimeoutSeconds => UsesCli
-        ? Math.Max(CliLlm.MinimumTimeoutSeconds, AppSettings.EffectiveTimeout(_settings.PostProcessingTimeoutSeconds))
-        : AppSettings.EffectiveTimeout(_settings.PostProcessingTimeoutSeconds);
-
-    // MARK: Voice commands
-
-    private async Task RunVoiceCommandAsync(string command, StopSession session, string? audioFileName, CancellationToken ct)
+    private PostProcessingService MakePostProcessingService()
     {
-        SetStatus("Planejando o comando...");
-        var settings = _settings;
-        var target = session.Target is { } window && !ForegroundContext.IsOwnProcess(window) ? window : null;
-        var names = target is null ? [] : await ActionExecutor.ClickableNamesAsync(target.Window).ConfigureAwait(true);
-        VoicePlan plan;
-        try
+        var route = RouteFor(_settings.AiProvider, _settings.CliModel, "haiku", _settings.PostProcessingModel);
+        return new PostProcessingService(
+            route.ApiKey,
+            route.BaseUrl,
+            _cooldowns,
+            route.Model,
+            route.Provider == AiProviders.Api ? _settings.PostProcessingFallbackModel : route.Model,
+            _settings.InstructionExecutionGuardEnabled,
+            // The command line tools start a process per request, so they get at least a minute.
+            Math.Max(route.UsesTool ? CliLlm.MinimumTimeoutSeconds : 0, AppSettings.EffectiveTimeout(_settings.PostProcessingTimeoutSeconds)),
+            route.UsesTool ? CliLlm.Transport(route.Provider, route.Model) : null);
+    }
+
+    private sealed record AiRoute(string Provider, string ApiKey, string BaseUrl, string Model, bool Available)
+    {
+        public bool UsesTool => Provider is AiProviders.Claude or AiProviders.Codex;
+    }
+
+    /// <summary>Where a request goes. For dictation, a missing tool or key falls back to the main API key so it keeps working.</summary>
+    private AiRoute RouteFor(string provider, string model, string claudeDefault, string apiModel, bool fallBack = true)
+    {
+        var route = provider switch
         {
-            plan = await VoiceControl.PlanAsync(
-                command, target?.AppName, target?.WindowTitle, names, settings.VoiceControlPowerShellAllowed,
-                _apiKey, settings.ApiBaseUrl, settings.PostProcessingModel, TextTransport ?? LlmApiTransport.SendAsync, TextTimeoutSeconds, ct).ConfigureAwait(true);
-        }
-        catch (VoicePlanException ex)
+            AiProviders.Claude => new AiRoute(provider, "", ProviderUrls.DefaultBaseUrl, model.Length != 0 ? model : claudeDefault, CliLlm.Locate(provider) is not null),
+            AiProviders.Codex => new AiRoute(provider, "", ProviderUrls.DefaultBaseUrl, model, CliLlm.Locate(provider) is not null),
+            AiProviders.Gemini => new AiRoute(provider, GeminiApiKey, AiProviders.GeminiBaseUrl, model.Length != 0 ? model : AiProviders.GeminiDefaultModel, GeminiApiKey.Length != 0),
+            _ => new AiRoute(AiProviders.Api, _apiKey, _settings.ApiBaseUrl, apiModel, true),
+        };
+        return route.Available || !fallBack ? route : new AiRoute(AiProviders.Api, _apiKey, _settings.ApiBaseUrl, apiModel, true);
+    }
+
+    // MARK: Rainexa agent
+
+    private CancellationTokenSource? _partialsCts;
+
+    /// <summary>
+    /// Transcribes the unfinished recording every few seconds. As soon as it starts with the wake word the
+    /// agent begins looking and preparing, and the task text is updated as the user goes on.
+    /// </summary>
+    private void StartPartials(int sessionId)
+    {
+        if (!_settings.VoiceControlEnabled || !_settings.ThinkWhileSpeaking || !_settings.AgentModeChosen || !_talk.IsIdle) return;
+        var cts = new CancellationTokenSource();
+        _partialsCts?.Cancel();
+        _partialsCts = cts;
+        var audio = new MemoryStream();
+        void Collect(byte[] pcm)
         {
-            _transcriptionCts = null;
-            _transcribingAudioFile = null;
-            FinishWithError(ex.Message, showOverlay: true);
-            return;
+            lock (audio) audio.Write(pcm);
         }
 
-        ct.ThrowIfCancellationRequested();
-        _transcriptionCts = null;
-        _transcribingAudioFile = null;
-        _isTranscribing = false;
-        UpdateEscapeFlag();
-        _overlay.Dismiss();
-        if (audioFileName is not null) _history.DeleteAudioFile(audioFileName);
-        if (plan.Actions.Count == 0)
-        {
-            ShowError(plan.Summary.Length == 0 ? "Não sei fazer isso." : plan.Summary, "Comando não executado");
-            return;
-        }
+        _recorder.SamplesAvailable += Collect;
+        _ = Loop();
 
-        var insertionGeneration = _insertionGeneration;
-        using (var confirm = new ConfirmActionsForm(command, plan))
+        async Task Loop()
         {
-            confirm.Shown += (_, _) => WindowActivation.Activate(confirm.Handle);
-            if (confirm.ShowDialog() != DialogResult.OK)
+            try
             {
-                FinishStatus("Comando cancelado");
-                return;
+                var service = new TranscriptionService(ResolvedTranscriptionApiKey, ResolvedTranscriptionBaseUrl, FastTranscriptionModel, ResolvedTranscriptionLanguage, 10);
+                // Every 3 s stays inside Groq's free limit of 20 transcriptions a minute.
+                for (var delay = 1800; ; delay = 3000)
+                {
+                    await Task.Delay(delay, cts.Token).ConfigureAwait(true);
+                    byte[] pcm;
+                    lock (audio) pcm = audio.ToArray();
+                    var heard = await service.TranscribeAsync(FreeFlow.Core.Audio.WavEncoder.Encode(pcm, AudioRecorder.SampleRate), "partial.wav", cts.Token).ConfigureAwait(true);
+                    if (cts.IsCancellationRequested || _sessionId != sessionId || !_isRecording) return;
+                    if (VoiceControl.ExtractCommand(heard, _settings.VoiceControlWakeWord) is not { } command)
+                    {
+                        if (heard.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 3) return; // Ordinary dictation.
+                        continue;
+                    }
+
+                    if (_early is null)
+                    {
+                        if (command.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 2) continue;
+                        _early = _talk.StartEarly(command);
+                    }
+                    else
+                    {
+                        _early.Task.Update(command, speaking: true);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Partials are only a head start; the full transcription still runs when the user stops.
+            }
+            finally
+            {
+                _recorder.SamplesAvailable -= Collect;
             }
         }
+    }
 
-        // A newer dictation started while the window was open: that one wins.
-        if (insertionGeneration != _insertionGeneration) return;
-        await WaitForShortcutReleaseAsync().ConfigureAwait(true);
-        var failure = await ActionExecutor.RunAsync(plan, target?.Window ?? IntPtr.Zero).ConfigureAwait(true);
-        if (failure is null) FinishStatus("Comando executado");
-        else ShowError(failure, "Error");
+    private void StopPartials()
+    {
+        _partialsCts?.Cancel();
+        _partialsCts = null;
+    }
+
+    private void CancelEarlyStart()
+    {
+        StopPartials();
+        if (_early is { } early) _talk.Drop(early);
+        _early = null;
+    }
+
+    private string FastTranscriptionModel => ResolvedTranscriptionBaseUrl.Contains("groq.com", StringComparison.OrdinalIgnoreCase) ? "whisper-large-v3-turbo" : _settings.TranscriptionModel;
+
+    private async Task RunVoiceCommandAsync(string command, string? audioFileName, CancellationToken ct)
+    {
+        if (audioFileName is not null) _history.DeleteAudioFile(audioFileName);
+        _transcribingAudioFile = null;
+        _transcriptionCts = null;
+        _isTranscribing = false; // The task runs on its own from here: the user can go on talking.
+        _overlay.Dismiss();
+        UpdateEscapeFlag();
+        if (!_settings.AgentModeChosen) ChooseAgentMode();
+        var early = _early;
+        _early = null;
+        await _talk.HearAsync(command, early, ct: ct).ConfigureAwait(true);
+    }
+
+    /// <summary>Asked once, on the first command. Can be changed in Settings.</summary>
+    private void ChooseAgentMode()
+    {
+        _escapeHandledFlag = false;
+        var answer = MessageBox.Show(
+            "Ligar o modo automático total?\n\n"
+            + "SIM: a RaiNexa faz tudo sem perguntar. Isso inclui apagar arquivos, enviar mensagens, publicar e comprar. "
+            + "Se ela entender errado, ou se um site ou e-mail na tela a enganar, o estrago pode não ter volta.\n\n"
+            + "NÃO: ela trabalha sozinha, mas pergunta antes dessas ações.\n\n"
+            + "Nos dois modos, Esc ou mexer o mouse para tudo. Dá para mudar nas configurações.",
+            "RaiNexa", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2, MessageBoxOptions.DefaultDesktopOnly);
+        _settings.AgentAutonomous = answer == DialogResult.Yes;
+        _settings.AgentModeChosen = true;
+        _store.SaveSettings(_settings);
+        UpdateEscapeFlag();
+    }
+
+    private async Task<AgentResult> RunJobAsync(AgentJob job, CancellationToken ct)
+    {
+        var settings = _settings;
+        var route = RouteFor(settings.AgentProvider.Length != 0 ? settings.AgentProvider : settings.AiProvider, settings.AgentModel, "sonnet", settings.ContextModel, fallBack: false);
+        if (!route.Available)
+        {
+            return new AgentResult(false, route.Provider == AiProviders.Gemini
+                ? "Cole sua chave do Google AI Studio nas configurações para usar o Gemini."
+                : "Instale o " + (route.Provider == AiProviders.Codex ? "Codex" : "Claude Code") + " e faça login para usar a RaiNexa.", 0, 0);
+        }
+
+        using var claude = route.Provider == AiProviders.Claude ? new ClaudeSession(CliLlm.Locate(AiProviders.Claude)!, route.Model) : null;
+        LlmTransport transport = claude is not null ? claude.SendAsync : route.UsesTool ? CliLlm.Transport(route.Provider, route.Model) : LlmApiTransport.SendAsync;
+        var options = new AgentOptions(settings.AgentAutonomous, settings.VoiceControlPowerShellAllowed, settings.AgentMaxSteps, route.Model, 120, route.ApiKey, route.BaseUrl);
+        using var status = new AgentStatusForm();
+        var listener = new TranscriptionService(ResolvedTranscriptionApiKey, ResolvedTranscriptionBaseUrl, settings.TranscriptionModel, null, 180);
+        var desktop = new DesktopAgent(status, NotesFileFor(job), ConfirmStepAsync, (wav, token) => listener.TranscribeAsync(wav, "aula.wav", token), () => _hotkeys.HasPressedShortcutInputs,
+            () => _talk.Pause("Parei porque o mouse se mexeu. É só dizer: continua."));
+        SetStatus("RaiNexa trabalhando...");
+        try
+        {
+            var result = await new ScreenAgent(desktop, transport, options).RunAsync(job.Task, job.State, ct).ConfigureAwait(true);
+            PlaySound(result.Completed ? AlertSound.Stop : AlertSound.Error);
+            return result;
+        }
+        catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
+        {
+            return new AgentResult(false, "Parei por um problema: " + ex.Message, 0, 0);
+        }
+        finally
+        {
+            FinishStatus(ct.IsCancellationRequested ? "Tarefa pausada" : "Tarefa encerrada");
+        }
+    }
+
+    private readonly Dictionary<AgentJob, string> _notesFiles = [];
+
+    /// <summary>One notes file per task, also after it was paused.</summary>
+    private string NotesFileFor(AgentJob job) => _notesFiles.TryGetValue(job, out var file) ? file : _notesFiles[job] = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RaiNexa", $"Anotacoes-{DateTime.Now:yyyy-MM-dd-HHmmss}.md");
+
+    // MARK: Routines
+
+    private System.Windows.Forms.Timer? _routineTimer;
+    private DateTime _routineCheck = DateTime.Now;
+
+    private void StartRoutines()
+    {
+        _routineTimer = new System.Windows.Forms.Timer { Interval = 20_000 };
+        _routineTimer.Tick += (_, _) =>
+        {
+            CheckEar();
+            // A busy PC postpones the check, so a routine due meanwhile still starts (within 10 minutes).
+            if (_isRecording || _isTranscribing || _talk.Current is not null || !_settings.VoiceControlEnabled || !HasApiKey) return;
+            var now = DateTime.Now;
+            var due = Routines.Due(Routines.Parse(_settings.Routines), _routineCheck, now);
+            _routineCheck = now;
+            if (due is null) return;
+            if (_settings.AgentModeChosen) _talk.Start(due.Task);
+        };
+        _routineTimer.Start();
+    }
+
+    private Task<bool> ConfirmStepAsync(VoiceAction action, string why)
+    {
+        // Let Esc reach the dialog while it is open.
+        _escapeHandledFlag = false;
+        using var confirm = new ConfirmActionsForm(action, why);
+        _confirm = confirm;
+        Say(why + " Posso fazer?", true);
+        confirm.Shown += (_, _) => WindowActivation.Activate(confirm.Handle);
+        var ok = confirm.ShowDialog() == DialogResult.OK;
+        _confirm = null;
+        UpdateEscapeFlag();
+        return Task.FromResult(ok);
     }
 
     private void RecordHistory(string raw, string final, string prompt, DictationContext context, string status, SessionIntent intent, string? audioFileName, string debugStatus)
@@ -1296,11 +1458,26 @@ internal sealed class AppController : IDisposable
     public void HandleSessionSwitch()
     {
         _hotkeys.ResetState();
+        if (_talk.Current is not null) _talk.Pause("Parei porque a tela foi bloqueada.");
         if (_isRecording && _activeMode == RecordingTriggerMode.Toggle) CancelToggleSession();
+    }
+
+    public string GeminiApiKey { get; private set; } = "";
+
+    public void SetGeminiApiKey(string key)
+    {
+        if (key == GeminiApiKey) return;
+        _store.SetSecret(SecretKeys.GeminiApiKey, key);
+        GeminiApiKey = key;
     }
 
     public void Dispose()
     {
+        _routineTimer?.Dispose();
+        CancelEarlyStart();
+        if (_talk?.Current is { } running) _talk.Drop(running);
+        _ear?.Dispose();
+        _speaker.Dispose();
         _transcriptionCts?.Cancel();
         _contextCts?.Cancel();
         _recorder.Dispose();

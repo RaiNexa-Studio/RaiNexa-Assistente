@@ -179,7 +179,7 @@ internal sealed class ShortcutPicker : ComboBox
 
         if (candidate is not null && Validate?.Invoke(candidate) is { } error)
         {
-            MessageBox.Show(FindForm(), error, "FreeFlow", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(FindForm(), error, "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             candidate = null;
         }
 

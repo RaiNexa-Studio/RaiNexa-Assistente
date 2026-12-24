@@ -5,11 +5,9 @@ using FreeFlow.Core.Voice;
 
 namespace FreeFlow.Windows.Platform;
 
-/// <summary>Carries out actions the user approved. Stops at the first one that fails.</summary>
+/// <summary>Program, keyboard and script actions.</summary>
 internal static class ActionExecutor
 {
-    private const int MaxElements = 120;
-
     private static readonly ControlType[] Clickable =
     [
         ControlType.Button, ControlType.MenuItem, ControlType.Hyperlink, ControlType.TabItem,
@@ -22,52 +20,7 @@ internal static class ActionExecutor
         return AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, condition).Cast<AutomationElement>();
     }
 
-    /// <summary>Names of clickable items in the window. Some apps expose none; a slow one is abandoned.</summary>
-    public static async Task<IReadOnlyList<string>> ClickableNamesAsync(IntPtr window)
-    {
-        var work = Task.Run<IReadOnlyList<string>>(() =>
-        {
-            try
-            {
-                return Elements(window)
-                    .Where(e => !e.Current.IsOffscreen)
-                    .Select(e => e.Current.Name.Trim())
-                    .Where(n => n.Length is > 0 and <= 80)
-                    .Distinct(StringComparer.Ordinal)
-                    .Take(MaxElements)
-                    .ToList();
-            }
-            catch (Exception ex) when (ex is ElementNotAvailableException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException)
-            {
-                return [];
-            }
-        });
-        return await Task.WhenAny(work, Task.Delay(2500)).ConfigureAwait(true) == work ? await work.ConfigureAwait(true) : [];
-    }
-
-    /// <summary>Returns null on success, or a message saying what failed.</summary>
-    public static async Task<string?> RunAsync(VoicePlan plan, IntPtr target)
-    {
-        if (target != IntPtr.Zero) WindowActivation.Activate(target);
-        await Task.Delay(200).ConfigureAwait(true);
-        foreach (var action in plan.Actions)
-        {
-            try
-            {
-                if (!await RunOneAsync(action).ConfigureAwait(true)) return "Não consegui: " + action.Describe();
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                return "Falhou: " + action.Describe() + " (" + ex.Message + ")";
-            }
-
-            await Task.Delay(250).ConfigureAwait(true);
-        }
-
-        return null;
-    }
-
-    private static async Task<bool> RunOneAsync(VoiceAction action)
+    public static async Task<bool> RunOneAsync(VoiceAction action)
     {
         switch (action.Kind)
         {
@@ -118,10 +71,13 @@ internal static class ActionExecutor
         return true;
     }
 
+    /// <summary>Clicks by accessible name; on-screen matches win, but items scrolled out of view work too.</summary>
     private static bool Click(string name)
     {
-        var window = WindowActivation.Foreground;
-        var element = Elements(window).FirstOrDefault(e => !e.Current.IsOffscreen && string.Equals(e.Current.Name.Trim(), name.Trim(), StringComparison.CurrentCultureIgnoreCase));
+        var element = Elements(WindowActivation.Foreground)
+            .Where(e => string.Equals(e.Current.Name.Trim(), name.Trim(), StringComparison.CurrentCultureIgnoreCase))
+            .OrderBy(e => e.Current.IsOffscreen)
+            .FirstOrDefault();
         if (element is null) return false;
         if (element.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke)) ((InvokePattern)invoke).Invoke();
         else if (element.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var select)) ((SelectionItemPattern)select).Select();
