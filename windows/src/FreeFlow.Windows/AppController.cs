@@ -273,7 +273,7 @@ internal sealed partial class AppController : IDisposable
         else if (_talk.Current is not null)
         {
             _speaker.Stop();
-            _talk.Pause("Parei. Quando quiser, é só dizer: continua.");
+            _talk.Pause(Conversation.PausedNote);
         }
     }
 
@@ -356,10 +356,10 @@ internal sealed partial class AppController : IDisposable
             : _pendingManualCommand;
         CancelPendingShortcutStart();
 
-        if (!HasApiKey)
+        if (!CanHear)
         {
             _shortcutSession.Reset();
-            ShowError("Add your API key in RaiNexa settings first.", "API key required");
+            ShowError(_earsLoading ? "Ainda tô preparando o ouvido. Já já dá." : "Falta o ouvido: ligue o reconhecimento no PC nas configurações ou coloque uma chave do Groq.", "Ouvido não está pronto");
             return;
         }
 
@@ -381,7 +381,7 @@ internal sealed partial class AppController : IDisposable
         _cleanupSession.Start(origin, _settings.PreserveExactWording, _settings.HoldShortcutCleanupPreference, _settings.ToggleShortcutCleanupPreference);
         ErrorMessage = null;
         _isRecording = true;
-        SetStatus("Starting...");
+        SetStatus("Começando...");
         UpdateEscapeFlag();
 
         var initTimerCts = new CancellationTokenSource();
@@ -429,7 +429,7 @@ internal sealed partial class AppController : IDisposable
             return;
         }
 
-        SetStatus("Recording...");
+        SetStatus("Gravando...");
         _overlay.ShowRecording(_activeMode ?? mode, _intentIsCommand, _settings.ShowRecordingTimer);
         PlaySound(AlertSound.Start);
         if (_settings.ContextCaptureEnabled) StartContextCapture();
@@ -476,7 +476,7 @@ internal sealed partial class AppController : IDisposable
             if (_isRecording)
             {
                 AbortRecordingSilently();
-                RejectSession("Select text to transform first.", "Select text to transform first");
+                RejectSession("Selecione um texto primeiro.", "Selecione um texto primeiro");
             }
 
             return null;
@@ -534,9 +534,9 @@ internal sealed partial class AppController : IDisposable
         _muter.RestoreIfNeeded();
         ErrorMessage = null;
         _overlay.Dismiss();
-        SetStatus("Cancelled");
+        SetStatus("Cancelado");
         UpdateEscapeFlag();
-        ScheduleReadyReset(TimeSpan.FromSeconds(2), "Cancelled");
+        ScheduleReadyReset(TimeSpan.FromSeconds(2), "Cancelado");
     }
 
     private void CancelTranscription()
@@ -560,9 +560,9 @@ internal sealed partial class AppController : IDisposable
             _transcribingAudioFile = null;
         }
 
-        SetStatus("Cancelled");
+        SetStatus("Cancelado");
         UpdateEscapeFlag();
-        ScheduleReadyReset(TimeSpan.FromSeconds(2), "Cancelled");
+        ScheduleReadyReset(TimeSpan.FromSeconds(2), "Cancelado");
     }
 
     // MARK: Realtime
@@ -709,7 +709,7 @@ internal sealed partial class AppController : IDisposable
         _muter.RestoreIfNeeded();
         _isTranscribing = true;
         ErrorMessage = null;
-        SetStatus("Preparing audio...");
+        SetStatus("Preparando o áudio...");
         UpdateEscapeFlag();
         PlaySound(AlertSound.Stop);
         _overlay.ShowTranscribing();
@@ -753,8 +753,8 @@ internal sealed partial class AppController : IDisposable
                 _isTranscribing = false;
                 UpdateEscapeFlag();
                 _overlay.Dismiss();
-                SetStatus("Recording too short");
-                ScheduleReadyReset(TimeSpan.FromSeconds(2), "Recording too short");
+                SetStatus("Gravação curta demais");
+                ScheduleReadyReset(TimeSpan.FromSeconds(2), "Gravação curta demais");
                 return;
             }
 
@@ -782,12 +782,12 @@ internal sealed partial class AppController : IDisposable
                 _isTranscribing = false;
                 UpdateEscapeFlag();
                 _overlay.Dismiss();
-                RejectSession("Select text to transform first.", "Select text to transform first");
+                RejectSession("Selecione um texto primeiro.", "Selecione um texto primeiro");
                 return;
             }
 
             intent = resolvedIntent;
-            SetStatus("Transcribing...");
+            SetStatus("Escrevendo...");
             var fileService = MakeTranscriptionService();
             var raw = await ResolveRawTranscriptAsync(session.Realtime, fileService, wav, TimeSpan.FromSeconds(AppSettings.EffectiveTimeout(_settings.TranscriptionTimeoutSeconds)), ct).ConfigureAwait(true);
             var parsed = TranscriptCommands.Parse(raw, _settings.PressEnterVoiceCommandEnabled);
@@ -901,7 +901,7 @@ internal sealed partial class AppController : IDisposable
         PlaySound(AlertSound.Error);
     }
 
-    private static async Task<string> ResolveRawTranscriptAsync(RealtimeTranscriptionService? realtime, TranscriptionService fileService, byte[] wav, TimeSpan realtimeTimeout, CancellationToken ct)
+    private async Task<string> ResolveRawTranscriptAsync(RealtimeTranscriptionService? realtime, TranscriptionService fileService, byte[] wav, TimeSpan realtimeTimeout, CancellationToken ct)
     {
         if (realtime is not null)
         {
@@ -920,7 +920,7 @@ internal sealed partial class AppController : IDisposable
             }
         }
 
-        return await fileService.TranscribeAsync(wav, "recording.wav", ct).ConfigureAwait(true);
+        return await TranscribeFileAsync(wav, false, fileService, "recording.wav", ct).ConfigureAwait(true);
     }
 
     private string ResolvedTranscriptionBaseUrl => _settings.TranscriptionApiUrl.Trim().Length != 0 ? _settings.TranscriptionApiUrl.Trim() : _settings.ApiBaseUrl;
@@ -996,14 +996,13 @@ internal sealed partial class AppController : IDisposable
         {
             try
             {
-                var service = new TranscriptionService(ResolvedTranscriptionApiKey, ResolvedTranscriptionBaseUrl, FastTranscriptionModel, ResolvedTranscriptionLanguage, 10);
-                // Every 3 s stays inside Groq's free limit of 20 transcriptions a minute.
-                for (var delay = 1800; ; delay = 3000)
+                // With the key, every 3 s stays inside Groq's free limit of 20 transcriptions a minute.
+                for (var delay = _ears is null ? 1800 : 900; ; delay = _ears is null ? 3000 : 400)
                 {
                     await Task.Delay(delay, cts.Token).ConfigureAwait(true);
                     byte[] pcm;
                     lock (audio) pcm = audio.ToArray();
-                    var heard = await service.TranscribeAsync(FreeFlow.Core.Audio.WavEncoder.Encode(pcm, AudioRecorder.SampleRate), "partial.wav", cts.Token).ConfigureAwait(true);
+                    if (await HearAsync(pcm).ConfigureAwait(true) is not { } heard) continue;
                     if (cts.IsCancellationRequested || _sessionId != sessionId || !_isRecording) return;
                     if (VoiceControl.ExtractCommand(heard, _settings.VoiceControlWakeWord) is not { } command)
                     {
@@ -1068,10 +1067,10 @@ internal sealed partial class AppController : IDisposable
         _escapeHandledFlag = false;
         var answer = MessageBox.Show(
             "Ligar o modo automático total?\n\n"
-            + "SIM: a RaiNexa faz tudo sem perguntar. Isso inclui apagar arquivos, enviar mensagens, publicar e comprar. "
+            + "SIM: a RaiNexa faz tudo sem perguntar. Isso inclui apagar arquivos, mandar mensagens, publicar e comprar. "
             + "Se ela entender errado, ou se um site ou e-mail na tela a enganar, o estrago pode não ter volta.\n\n"
             + "NÃO: ela trabalha sozinha, mas pergunta antes dessas ações.\n\n"
-            + "Nos dois modos, Esc ou mexer o mouse para tudo. Dá para mudar nas configurações.",
+            + "Nos dois modos, a tecla Esc ou “Rainexa, para” param tudo. Dá pra mudar nas configurações.",
             "RaiNexa", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2, MessageBoxOptions.DefaultDesktopOnly);
         _settings.AgentAutonomous = answer == DialogResult.Yes;
         _settings.AgentModeChosen = true;
@@ -1082,22 +1081,23 @@ internal sealed partial class AppController : IDisposable
     private async Task<AgentResult> RunJobAsync(AgentJob job, CancellationToken ct)
     {
         var settings = _settings;
-        var route = RouteFor(settings.AgentProvider.Length != 0 ? settings.AgentProvider : settings.AiProvider, settings.AgentModel, "sonnet", settings.ContextModel, fallBack: false);
+        var route = AgentRoute();
         if (!route.Available)
         {
             return new AgentResult(false, route.Provider == AiProviders.Gemini
-                ? "Cole sua chave do Google AI Studio nas configurações para usar o Gemini."
-                : "Instale o " + (route.Provider == AiProviders.Codex ? "Codex" : "Claude Code") + " e faça login para usar a RaiNexa.", 0, 0);
+                ? "Falta a chave do Google AI Studio nas configurações pra usar o Gemini."
+                : "Instale o " + (route.Provider == AiProviders.Codex ? "Codex" : "Claude Code") + " e entre na sua conta pra eu poder trabalhar.", 0, 0);
         }
 
-        using var claude = route.Provider == AiProviders.Claude ? new ClaudeSession(CliLlm.Locate(AiProviders.Claude)!, route.Model) : null;
+        // Each task takes the process that is waiting and leaves a fresh one for the next.
+        using var claude = route.Provider != AiProviders.Claude ? null : _agentMind is { } waiting && waiting.Model == route.Model ? waiting : new ClaudeSession(CliLlm.Locate(AiProviders.Claude)!, route.Model);
+        if (claude == _agentMind) _agentMind = null;
         LlmTransport transport = claude is not null ? claude.SendAsync : route.UsesTool ? CliLlm.Transport(route.Provider, route.Model) : LlmApiTransport.SendAsync;
-        var options = new AgentOptions(settings.AgentAutonomous, settings.VoiceControlPowerShellAllowed, settings.AgentMaxSteps, route.Model, 120, route.ApiKey, route.BaseUrl);
-        using var status = new AgentStatusForm();
+        var options = new AgentOptions(settings.AgentAutonomous, settings.VoiceControlPowerShellAllowed, settings.AgentMaxSteps, route.Model, 120, route.ApiKey, route.BaseUrl, settings.AgentRules);
         var listener = new TranscriptionService(ResolvedTranscriptionApiKey, ResolvedTranscriptionBaseUrl, settings.TranscriptionModel, null, 180);
-        var desktop = new DesktopAgent(status, NotesFileFor(job), ConfirmStepAsync, (wav, token) => listener.TranscribeAsync(wav, "aula.wav", token), () => _hotkeys.HasPressedShortcutInputs,
-            () => _talk.Pause("Parei porque o mouse se mexeu. É só dizer: continua."));
-        SetStatus("RaiNexa trabalhando...");
+        var desktop = new DesktopAgent(_capsule, _pointer, NotesFileFor(job), ConfirmStepAsync, (wav, token) => TranscribeFileAsync(wav, true, listener, "aula.wav", token), () => _hotkeys.HasPressedShortcutInputs);
+        _desktop = desktop;
+        SetStatus("Trabalhando...");
         try
         {
             var result = await new ScreenAgent(desktop, transport, options).RunAsync(job.Task, job.State, ct).ConfigureAwait(true);
@@ -1106,13 +1106,17 @@ internal sealed partial class AppController : IDisposable
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
         {
-            return new AgentResult(false, "Parei por um problema: " + ex.Message, 0, 0);
+            return new AgentResult(false, "Parei, deu problema: " + ex.Message, 0, 0);
         }
         finally
         {
+            if (_desktop == desktop) _desktop = null;
             FinishStatus(ct.IsCancellationRequested ? "Tarefa pausada" : "Tarefa encerrada");
+            if (!_closing.IsCancellationRequested) WarmAgent();
         }
     }
+
+    private DesktopAgent? _desktop;
 
     private readonly Dictionary<AgentJob, string> _notesFiles = [];
 
@@ -1132,7 +1136,7 @@ internal sealed partial class AppController : IDisposable
         {
             CheckEar();
             // A busy PC postpones the check, so a routine due meanwhile still starts (within 10 minutes).
-            if (_isRecording || _isTranscribing || _talk.Current is not null || !_settings.VoiceControlEnabled || !HasApiKey) return;
+            if (_isRecording || _isTranscribing || _talk.Current is not null || !_settings.VoiceControlEnabled) return;
             var now = DateTime.Now;
             var due = Routines.Due(Routines.Parse(_settings.Routines), _routineCheck, now);
             _routineCheck = now;
@@ -1148,7 +1152,7 @@ internal sealed partial class AppController : IDisposable
         _escapeHandledFlag = false;
         using var confirm = new ConfirmActionsForm(action, why);
         _confirm = confirm;
-        Say(why + " Posso fazer?", true);
+        Say(why.TrimEnd('.', ' ') + ". Posso?", true);
         confirm.Shown += (_, _) => WindowActivation.Activate(confirm.Handle);
         var ok = confirm.ShowDialog() == DialogResult.OK;
         _confirm = null;
@@ -1232,7 +1236,7 @@ internal sealed partial class AppController : IDisposable
         var pending = WriteTranscriptToClipboard(transcript);
         if (pending is null && !_clipboardWriteSucceeded)
         {
-            ShowError("Couldn't access the clipboard — use Paste Again.", "Error");
+            ShowError("Não consegui usar a área de transferência. Use Colar o último texto.", "Error");
             return;
         }
 
@@ -1373,7 +1377,7 @@ internal sealed partial class AppController : IDisposable
             PipelineHistoryItem updated;
             try
             {
-                var raw = await MakeTranscriptionService().TranscribeAsync(audio, "recording.wav", CancellationToken.None).ConfigureAwait(true);
+                var raw = await TranscribeFileAsync(audio, false, MakeTranscriptionService(), "recording.wav", CancellationToken.None).ConfigureAwait(true);
                 var parsed = TranscriptCommands.Parse(raw, _settings.PressEnterVoiceCommandEnabled);
                 var intent = SessionIntent.FromPersisted(item.Intent, item.SelectedText);
                 var result = await TranscriptProcessor.ProcessAsync(
@@ -1458,7 +1462,7 @@ internal sealed partial class AppController : IDisposable
     public void HandleSessionSwitch()
     {
         _hotkeys.ResetState();
-        if (_talk.Current is not null) _talk.Pause("Parei porque a tela foi bloqueada.");
+        if (_talk.Current is not null) _talk.Pause("Parei, a tela foi bloqueada. Pra seguir, fala: continua.");
         if (_isRecording && _activeMode == RecordingTriggerMode.Toggle) CancelToggleSession();
     }
 
@@ -1475,9 +1479,7 @@ internal sealed partial class AppController : IDisposable
     {
         _routineTimer?.Dispose();
         CancelEarlyStart();
-        if (_talk?.Current is { } running) _talk.Drop(running);
-        _ear?.Dispose();
-        _speaker.Dispose();
+        CloseConversation();
         _transcriptionCts?.Cancel();
         _contextCts?.Cancel();
         _recorder.Dispose();

@@ -14,7 +14,7 @@ internal static class Program
         using var mutex = new Mutex(initiallyOwned: true, @"Local\RaiNexa.Windows.SingleInstance", out var createdNew);
         if (!createdNew)
         {
-            MessageBox.Show("RaiNexa is already running. Look for its icon in the notification area (system tray).", "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show("A RaiNexa já tá aberta. Procure a carinha no alto da tela ou o ícone perto do relógio.", "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
         }
 
@@ -34,7 +34,7 @@ internal static class Program
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show("RaiNexa could not open its settings folder: " + ex.Message, "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("Não consegui abrir a pasta de configurações: " + ex.Message, "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
 
@@ -50,7 +50,7 @@ internal static class Program
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            MessageBox.Show("RaiNexa could not install its keyboard shortcut handler: " + ex.Message, "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("Não consegui ligar os atalhos do teclado: " + ex.Message, "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
 
@@ -89,7 +89,7 @@ internal static class Program
     private static void ReportUnexpected(Exception ex)
     {
         MessageBox.Show(
-            "RaiNexa hit an unexpected error and recovered (" + ex.GetType().Name + "). If dictation misbehaves, quit and restart RaiNexa from the tray menu.",
+            "Deu um erro inesperado (" + ex.GetType().Name + "), mas continuo aberta. Se algo ficar estranho, feche e abra a RaiNexa de novo.",
             "RaiNexa",
             MessageBoxButtons.OK,
             MessageBoxIcon.Warning);

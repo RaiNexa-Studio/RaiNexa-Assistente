@@ -4,21 +4,24 @@ namespace FreeFlow.Core.Audio;
 public sealed class Utterance(DateTime startedAt)
 {
     public DateTime StartedAt { get; } = startedAt;
-
-    /// <summary>True when <see cref="SpeechSegmenter.HeadReady"/> was raised for it.</summary>
-    public bool HasHead { get; internal set; }
 }
+
+/// <param name="Voiced">Frames with speech in them: equal numbers mean nothing was said in between.</param>
+/// <param name="Pause">The speaker has just gone quiet, perhaps only to breathe.</param>
+public sealed record SpeechSoFar(byte[] Pcm, int Frames, int Voiced, bool Pause);
 
 /// <summary>
 /// Cuts a continuous 16 kHz PCM16 stream into utterances on this PC, so silence is never sent anywhere.
-/// The first two seconds are reported early: whoever listens can check for the name and drop the rest.
+/// Speech is also reported while it grows, about four times a second, so it can be acted on before it ends.
 /// </summary>
 public sealed class SpeechSegmenter
 {
     private const int FrameBytes = 1600; // 50 ms
     private const int PreRollFrames = 8;
     private const int EndSilenceFrames = 17;
-    private const int HeadFrames = 46;
+    private const int PauseFrames = 6;
+    private const int FirstReportFrames = 12;
+    private const int ReportEvery = 5;
     private const int MaxFrames = 45 * 20;
     private const int MinVoicedFrames = 5;
     private const int HistoryFrames = 160;
@@ -35,8 +38,11 @@ public sealed class SpeechSegmenter
     private int _silent;
     private int _loudInARow;
 
-    public event Action<Utterance, byte[]>? HeadReady;
-    public event Action<Utterance, byte[]>? Ended;
+    /// <summary>Frames in two seconds and a bit: enough to have heard a name at the start.</summary>
+    public const int HeadFrames = 46;
+
+    public event Action<Utterance, SpeechSoFar>? Growing;
+    public event Action<Utterance, SpeechSoFar>? Ended;
 
     public void Feed(byte[] pcm)
     {
@@ -84,12 +90,13 @@ public sealed class SpeechSegmenter
         {
             var finished = _current;
             _current = null;
-            if (_voiced >= MinVoicedFrames) Ended?.Invoke(finished, _audio.ToArray());
+            if (_voiced >= MinVoicedFrames) Ended?.Invoke(finished, SoFar(true));
         }
-        else if (_frames == HeadFrames)
+        else if (_voiced >= MinVoicedFrames && (_silent == PauseFrames || (_silent == 0 && _frames >= FirstReportFrames && _frames % ReportEvery == 0)))
         {
-            _current.HasHead = true;
-            HeadReady?.Invoke(_current, _audio.ToArray());
+            Growing?.Invoke(_current, SoFar(_silent != 0));
         }
     }
+
+    private SpeechSoFar SoFar(bool pause) => new(_audio.ToArray(), _frames, _voiced, pause);
 }

@@ -10,11 +10,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _statusItem = new() { Enabled = false };
     private readonly ToolStripMenuItem _recordItem = new();
-    private readonly ToolStripMenuItem _pasteAgainItem = new("Paste Last Transcript");
+    private readonly ToolStripMenuItem _pasteAgainItem = new("Colar o último texto");
     private readonly ToolStripMenuItem _lastTranscriptItem = new() { Enabled = false };
-    private readonly ToolStripMenuItem _microphoneMenu = new("Microphone");
-    private readonly ToolStripMenuItem _launchAtLoginItem = new("Launch at Login");
-    private readonly ToolStripMenuItem _listenItem = new("Modo conversa (sempre ouvindo)");
+    private readonly ToolStripMenuItem _microphoneMenu = new("Qual microfone");
+    private readonly ToolStripMenuItem _launchAtLoginItem = new("Abrir junto com o Windows");
+    private readonly ToolStripMenuItem _listenItem = new("Microfone sempre ouvindo");
+    private readonly ToolStripMenuItem _callItem = new("Ligação (sem precisar chamar o nome)");
     private SettingsForm? _settingsForm;
     private ApiSetupForm? _setupForm;
 
@@ -32,22 +33,24 @@ internal sealed class TrayApplicationContext : ApplicationContext
             settings.AlwaysListening = !settings.AlwaysListening;
             _controller.ApplySettings(settings, _controller.ApiKey, _controller.TranscriptionApiKey);
         };
+        _callItem.Click += (_, _) => _controller.SetCall(!_controller.IsInCall);
+        menu.Items.Add(_callItem);
         menu.Items.Add(_listenItem);
         _recordItem.Click += (_, _) => _controller.ToggleRecording();
         menu.Items.Add(_recordItem);
         _pasteAgainItem.Click += (_, _) => _controller.PasteLastTranscript();
         menu.Items.Add(_pasteAgainItem);
         menu.Items.Add(_lastTranscriptItem);
-        menu.Items.Add("Open Run Log", null, (_, _) => ShowSettings(SettingsForm.RunLogTab));
-        menu.Items.Add("Paste Custom Word to Vocabulary", null, (_, _) => AddClipboardWord());
+        menu.Items.Add("Histórico", null, (_, _) => ShowSettings(SettingsForm.RunLogTab));
+        menu.Items.Add("Ensinar a palavra copiada", null, (_, _) => AddClipboardWord());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_microphoneMenu);
         _launchAtLoginItem.Click += (_, _) => ToggleLaunchAtLogin();
         menu.Items.Add(_launchAtLoginItem);
-        menu.Items.Add("Re-run Setup…", null, (_, _) => ShowSetup());
-        menu.Items.Add("Settings…", null, (_, _) => ShowSettings(0));
+        menu.Items.Add("Configurar do começo…", null, (_, _) => ShowSetup());
+        menu.Items.Add("Configurações…", null, (_, _) => ShowSettings(0));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Quit RaiNexa", null, (_, _) => ExitThread());
+        menu.Items.Add("Fechar a RaiNexa", null, (_, _) => ExitThread());
         menu.Opening += (_, _) => RefreshMenu();
 
         _tray = new NotifyIcon { Icon = TrayIcons.Idle, ContextMenuStrip = menu, Visible = true, Text = "RaiNexa" };
@@ -55,10 +58,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             if (e.Button == MouseButtons.Left) ShowSettings(0);
         };
+        _controller.Capsule.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) _controller.SetCall(!_controller.IsInCall);
+            else if (e.Button == MouseButtons.Right) menu.Show(Cursor.Position);
+        };
         _controller.StateChanged += RefreshState;
         RefreshState();
         RefreshMenu();
-        if (!_controller.HasApiKey || !_controller.Settings.HasCompletedSetup) ShowSetup();
+        if (!_controller.Settings.HasCompletedSetup) ShowSetup();
     }
 
     private void RefreshState()
@@ -66,10 +74,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         var status = _controller.ErrorMessage is { Length: > 0 } error && _controller.Status == "Error" ? "Error: " + error : _controller.Status;
         _statusItem.Text = status.Length > 80 ? status[..77] + "…" : status;
         _listenItem.Checked = _controller.IsListening;
-        var tip = "RaiNexa — " + (_controller.IsListening && status == "Ready" ? "Ouvindo. Diga: Rainexa..." : status);
+        _callItem.Checked = _controller.IsInCall;
+        var tip = "RaiNexa: " + (_controller.IsListening && status == "Ready" ? "ouvindo, é só chamar" : status);
         _tray.Text = tip.Length > 127 ? tip[..126] : tip;
         _tray.Icon = _controller.IsRecording ? TrayIcons.Recording : _controller.IsTranscribing ? TrayIcons.Transcribing : TrayIcons.Idle;
-        _recordItem.Text = _controller.IsRecording ? "Stop Recording" : "Start Dictating";
+        _recordItem.Text = _controller.IsRecording ? "Parar de ditar" : "Começar a ditar";
     }
 
     private void RefreshMenu()
@@ -77,11 +86,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         RefreshState();
         var last = _controller.LastTranscript;
         _pasteAgainItem.Enabled = last.Length != 0;
-        _lastTranscriptItem.Text = last.Length == 0 ? "No transcripts yet" : "“" + (last.Length > 60 ? last[..57] + "…" : last) + "”";
+        _lastTranscriptItem.Text = last.Length == 0 ? "Nada ditado ainda" : "“" + (last.Length > 60 ? last[..57] + "…" : last) + "”";
         _launchAtLoginItem.Checked = ApiSetupForm.SafeStartupEnabled();
         _microphoneMenu.DropDownItems.Clear();
         var selected = _controller.Settings.SelectedMicrophoneId;
-        AddMicrophone("", "System Default", selected);
+        AddMicrophone("", "O padrão do Windows", selected);
         try
         {
             foreach (var device in AudioRecorder.ListDevices()) AddMicrophone(device.Id, device.Name, selected);
@@ -112,14 +121,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
-            _tray.ShowBalloonTip(4000, "RaiNexa", "Could not change the startup setting.", ToolTipIcon.Warning);
+            _tray.ShowBalloonTip(4000, "RaiNexa", "Não consegui mudar essa opção.", ToolTipIcon.Warning);
         }
     }
 
     private void AddClipboardWord()
     {
         var added = _controller.AddClipboardToVocabulary();
-        _tray.ShowBalloonTip(3000, "RaiNexa", added is null ? "Copy a word first, then choose this again." : "Added to vocabulary: " + added, ToolTipIcon.Info);
+        _tray.ShowBalloonTip(3000, "RaiNexa", added is null ? "Copie uma palavra primeiro e escolha de novo." : "Aprendi: " + added, ToolTipIcon.Info);
     }
 
     private void ShowSetup()

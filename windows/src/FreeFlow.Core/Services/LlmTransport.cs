@@ -16,6 +16,9 @@ public sealed class LlmRequest
     public string? RawContentType { get; init; }
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(60);
 
+    /// <summary>Receives the reply piece by piece as it is written, from any thread. Transports that cannot stream ignore it.</summary>
+    public Action<string>? OnText { get; init; }
+
     public LlmRequest WithJsonBody(JsonObject body) => new()
     {
         Url = Url,
@@ -25,6 +28,7 @@ public sealed class LlmRequest
         RawBody = RawBody,
         RawContentType = RawContentType,
         Timeout = Timeout,
+        OnText = OnText,
     };
 }
 

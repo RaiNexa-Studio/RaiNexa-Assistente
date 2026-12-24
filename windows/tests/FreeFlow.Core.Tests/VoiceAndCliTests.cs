@@ -191,7 +191,7 @@ internal static class VoiceAndCliTests
 
         talk.Open[mail].SetResult(new AgentResult(true, "Abri.", 1, 1));
         await Task.Delay(20);
-        Check(talk.Said[^1].Contains("Quer que eu volte para: faz o curso", StringComparison.Ordinal), "offers to go back");
+        Check(talk.Said[^1].Contains("Volto pra “faz o curso", StringComparison.Ordinal), "offers to go back");
         await talk.Hear("Sim!");
         Check(talk.Conversation.Current == course && talk.Started.Count == 3 && course.State.Memory == "aula 3" && talk.Conversation.Paused.Count == 0, "continues with its memory");
 
@@ -230,22 +230,180 @@ internal static class VoiceAndCliTests
             return pcm;
         }
 
-        var heads = 0;
+        var parts = 0;
+        var pauses = 0;
         var ended = new List<(FreeFlow.Core.Audio.Utterance U, int Bytes)>();
         var segmenter = new FreeFlow.Core.Audio.SpeechSegmenter();
-        segmenter.HeadReady += (_, _) => heads++;
-        segmenter.Ended += (u, pcm) => ended.Add((u, pcm.Length));
+        segmenter.Growing += (_, speech) =>
+        {
+            parts++;
+            if (speech.Pause) pauses++;
+        };
+        segmenter.Ended += (u, speech) => ended.Add((u, speech.Pcm.Length));
         segmenter.Feed(Sound(3, 60));
         segmenter.Feed(Sound(1, 6000));
         segmenter.Feed(Sound(2, 60));
-        Check(heads == 0 && ended.Count == 1 && !ended[0].U.HasHead, "short sentence");
+        Check(parts >= 1 && pauses == 1 && ended.Count == 1, "short sentence");
+        parts = 0;
         segmenter.Feed(Sound(4, 6000));
-        Check(heads == 1 && ended.Count == 1, "the start of a long sentence comes early");
+        Check(parts >= 8 && ended.Count == 1, "a long sentence is reported while it grows");
         segmenter.Feed(Sound(2, 60));
         Check(ended.Count == 2 && ended[1].Bytes is > 4 * 32000 and < 6 * 32000, "long sentence");
         segmenter.Feed(Sound(0.1, 6000));
         segmenter.Feed(Sound(2, 60));
         Check(ended.Count == 2, "a click is not speech");
+    }
+
+    public static void TestInstantCommands()
+    {
+        static string Go(string text) => string.Join(" ; ", InstantCommands.Split(text).Select(c => InstantCommands.Match(c, false) is { } a ? $"{a[0].Kind}:{a[0].Value}" : "IA"));
+        Check(Go("Rola pra baixo.") == "Scroll:0,0,down", "scroll");
+        Check(Go("Clica em Próxima Aula e depois fecha essa aba.") == "Click:Próxima Aula ; PressKeys:ctrl+w", "two orders keep the button's spelling: " + Go("Clica em Próxima Aula e depois fecha essa aba."));
+        Check(Go("abre o YouTube, desce um pouco por favor") == "OpenUrl:https://www.youtube.com/ ; Scroll:0,0,down", "site and filler");
+        Check(Go("entra no site globo ponto com") == "OpenUrl:https://globo.com", "spoken address");
+        Check(Go("procura um vídeo de violão no YouTube") == "OpenUrl:https://www.youtube.com/results?search_query=viol%C3%A3o", "video search");
+        Check(Go("pesquisa preço do dólar no Google") == "OpenUrl:https://www.google.com/search?q=pre%C3%A7o%20do%20d%C3%B3lar", "web search");
+        Check(Go("Abra a Calculadora") == "OpenApp:Calculadora", "program");
+        foreach (var text in new[] { "clica no segundo vídeo", "clica em enviar", "clica em comprar agora", "abre o meu curso", "faz o curso inteiro", "volta", "Quero a segunda opção" }) Check(Go(text) == "IA", text);
+        Check(InstantCommands.Match("clica em Enviar", true) is not null, "automatic mode may click it");
+        Check(InstantCommands.Split("resume o texto sobre pão e leite").Count == 1, "\"e\" inside a phrase does not cut it");
+    }
+
+    private sealed class Ear : IEarHost
+    {
+        public readonly Talk Talk = new();
+        public readonly List<string> Ran = [];
+        public readonly List<string> Said = [];
+        public readonly LiveEar Live;
+        public string Spoken = "";
+        public string Next = "";
+        public int Stops;
+        public Ear() => Live = new LiveEar(Talk.Conversation, this);
+        public string Names => "rainexa, nexa";
+        public bool Local { get; set; } = true;
+        public bool InCall { get; set; }
+        public bool Busy => false;
+        public bool ActWhileSpeaking => true;
+        public bool AllowRisky => false;
+        public bool IsConfirming => false;
+        public bool ExpectsReply(FreeFlow.Core.Audio.Utterance utterance) => false;
+        public string SpokenDuring(FreeFlow.Core.Audio.Utterance utterance) => Spoken;
+        public Task<string?> TranscribeAsync(byte[] pcm) => Task.FromResult<string?>(Next);
+        public Task<bool> RunAsync(VoiceAction action)
+        {
+            Ran.Add(action.Value);
+            return Task.FromResult(action.Value != "Opção Sumida");
+        }
+
+        public Task<bool> ReadyToActAsync(bool mayAsk) => Task.FromResult(true);
+        public void Answer(bool yes) { }
+        public void Say(string text, bool expectReply) => Said.Add(text);
+        public void StopSpeaking() => Stops++;
+        public void Caption(string text, bool final) { }
+        public void Call(bool open) => InCall = open;
+
+        /// <summary>Speaks in growing pieces; the last one is the whole sentence.</summary>
+        public async Task Speak(bool end, params string[] parts)
+        {
+            var u = _open ??= new FreeFlow.Core.Audio.Utterance(DateTime.UtcNow);
+            foreach (var part in parts)
+            {
+                Next = part;
+                Live.Growing(u, new FreeFlow.Core.Audio.SpeechSoFar([], 60, ++_voiced, false));
+                await Task.Delay(5);
+            }
+
+            if (!end) return;
+            _open = null;
+            await Live.EndedAsync(u, new FreeFlow.Core.Audio.SpeechSoFar([], 60, ++_voiced, true));
+            await Task.Delay(20);
+        }
+
+        private FreeFlow.Core.Audio.Utterance? _open;
+        private int _voiced;
+    }
+
+    public static async Task TestActsWhileTheUserSpeaks()
+    {
+        var ear = new Ear();
+        await ear.Speak(false, "Nexa, abre o", "Nexa, abre o YouTube e desce", "Nexa, abre o YouTube e desce um pouco");
+        Check(ear.Ran.SequenceEqual(["https://www.youtube.com/"]), "the first order runs while the second is being said");
+        await ear.Speak(false, "Nexa, abre o YouTube e desce um pouco e depois procura uma aula de violão", "Nexa, abre o YouTube e desce um pouco e depois procura uma aula de violão pra iniciante");
+        Check(ear.Ran.Count == 2 && ear.Talk.Started is [{ Task.Current.Speaking: true }], "the agent starts on the rest before the sentence ends");
+        await ear.Speak(true, "Nexa, abre o YouTube e desce um pouco e depois procura uma aula de violão pra iniciante e toca");
+        var job = ear.Talk.Started.Single();
+        Check(job.Task.Current is { Speaking: false } task && task.Text.StartsWith("procura uma aula", StringComparison.Ordinal) && task.Text.EndsWith("toca", StringComparison.Ordinal), "with the full text");
+        Check(job.State.History.Count == 1 && ear.Ran.Count == 2, "knows what was already done, and nothing runs twice");
+    }
+
+    public static async Task TestEarRules()
+    {
+        var ear = new Ear();
+        await ear.Speak(true, "abre o YouTube");
+        await ear.Speak(true, "Anexa esse arquivo no e-mail");
+        Check(ear.Ran.Count == 0 && ear.Talk.Started.Count == 0, "without the name nothing happens");
+        await ear.Speak(true, "Anexa, rola pra baixo");
+        Check(ear.Ran.Count == 1, "\"Anexa\" before an order is the name");
+        await ear.Speak(true, "Nexa, clica em Opção Sumida");
+        Check(ear.Talk.Started.Single().Task.Current.Text == "clica em Opção Sumida", "an order that did not work goes to the agent");
+        await ear.Speak(true, "Nexa, para");
+        Check(ear.Talk.Conversation.Current is null && ear.Talk.Conversation.Paused.Count == 1, "stop");
+
+        var call = new Ear();
+        await call.Speak(true, "Anexa, me liga.");
+        Check(call.InCall, "opens a call");
+        await call.Speak(true, "rola pra baixo");
+        Check(call.Ran.Count == 1, "no name needed in a call");
+        call.Talk.Router.Enqueue("""{"kind":"new","text":"procurar voos para Recife","say":"Procurando."}""");
+        await call.Speak(true, "queria ver uns voos pra Recife em janeiro");
+        Check(call.Talk.Started.Single().Task.Current.Speaking == false && call.Talk.Router.Count == 0, "starts from an unfinished sentence, asking the AI once");
+        call.Spoken = "Encontrei três voos para Recife, o mais barato sai de manhã.";
+        var stops = call.Stops;
+        await call.Speak(true, "encontrei três voos para Recife o mais barato");
+        Check(call.Stops == stops && call.Talk.Started.Count == 1, "does not answer its own voice");
+        call.Talk.Router.Enqueue("""{"kind":"adjust","text":"o da tarde","say":"Certo."}""");
+        await call.Speak(true, "encontrei três voos não prefiro o da tarde");
+        Check(call.Stops > stops && call.Talk.Started[0].Task.Current.Text.Contains("o da tarde", StringComparison.Ordinal), "talking over it interrupts and adjusts");
+        call.Spoken = "";
+        await call.Speak(true, "tchau");
+        Check(!call.InCall && call.Talk.Conversation.Current is not null, "hanging up does not stop the work");
+
+        var both = new Ear();
+        await both.Speak(true, "Rainexa, faz o curso inteiro");
+        both.Talk.Router.Enqueue("""{"kind":"rule","text":"anotar as respostas","say":"Tá."}""");
+        await both.Speak(true, "Rainexa, de agora em diante anota a resposta certa de cada questão. Rainexa, para.");
+        Check(both.Talk.Conversation.Current is null && both.Talk.Conversation.Paused.Count == 1 && both.Talk.Router.Count == 0, "a stop at the end of another order");
+
+        var cloud = new Ear { Local = false };
+        await cloud.Speak(true, "conversa qualquer sem nome nenhum", "Nexa, abre o YouTube");
+        Check(cloud.Ran.Count == 0, "over the internet, speech without the name at the start is dropped");
+    }
+
+    public static void TestNameAsItIsHeard()
+    {
+        // Real output of the recognizer for "Rainexa" and "Nexa" said by different voices.
+        foreach (var (heard, rest) in new[]
+        {
+            ("Hainexa, me liga.", "me liga."), ("A Nexa continua.", "continua."), ("Anexa, em que parte você está?", "em que parte você está?"), ("A Nets para.", "para."),
+            ("Ah, Netsha, para.", "para."), ("Nessa, me liga.", "me liga."), ("Neto para.", "para."), ("Ranexa, pá.", "pá."), ("Hinex clica em salvar", "clica em salvar"),
+            ("Oi, Nessa, abre o navegador.", "abre o navegador."), ("Erra Nexa", ""),
+        }) Check(SpokenName.After(heard) == rest, heard);
+        foreach (var text in new[] { "Anexa esse arquivo no e-mail", "Nessa aula a gente viu", "Oi, tudo bem?", "O próximo passo é", "Next episode", "Neto da minha tia", "E o nexo disso?", "A conexão caiu" })
+        {
+            Check(SpokenName.After(text) is null, text);
+        }
+    }
+
+    public static async Task TestStandingRules()
+    {
+        var talk = new Talk();
+        var rules = new List<string>();
+        talk.Conversation.RuleGiven += rules.Add;
+        await talk.Hear("faz o curso");
+        talk.Router.Enqueue("""{"kind":"rule","text":"Salvar os PDFs na pasta Estudos","say":""}""");
+        await talk.Hear("de agora em diante salva sempre os PDFs na pasta Estudos");
+        Check(rules is ["Salvar os PDFs na pasta Estudos"] && talk.Started[0].Task.Current.Text.Contains("Estudos", StringComparison.Ordinal), "kept, and used right away");
+        Check(ScreenAgent.SystemPrompt(false, rules[0]).Contains("standing rules", StringComparison.Ordinal) && !ScreenAgent.SystemPrompt(false).Contains("standing rules", StringComparison.Ordinal), "in the prompt");
     }
 
     public static void TestScreenWatch()
@@ -270,6 +428,28 @@ internal static class VoiceAndCliTests
         Check(Routines.Due(routines, day.AddMinutes(479.5), day.AddMinutes(480.1))?.Task == "resumir e-mails", "due");
         Check(Routines.Due(routines, day.AddMinutes(480.1), day.AddMinutes(480.5)) is null, "not twice");
         Check(Routines.Due(routines, day.AddHours(1), day.AddHours(20)) is null, "not replayed after sleep");
+    }
+
+    public static async Task TestActsBeforeTheReplyEnds()
+    {
+        var environment = new FakeDesktop();
+        var asked = 0;
+        var early = -1;
+        LlmTransport transport = async (request, ct) =>
+        {
+            if (asked++ > 0) return CliReply("""{"say":"Pronto","status":"done","actions":[]}""");
+            const string reply = """{"say":"Abro \"tudo\", já","status":"continue","actions":[{"type":"type_text","value":"a}]\"b"},{"type":"open_app","value":"dois"}],"memory":"m"}""";
+            foreach (var c in reply)
+            {
+                request.OnText!(c.ToString());
+                if (c == '}' && early < 1) { await Task.Delay(60, ct); early = environment.Done.Count; }
+            }
+
+            return CliReply(reply);
+        };
+        var state = new AgentState();
+        var result = await new ScreenAgent(environment, transport, new AgentOptions(true, false, 5, "m", 10, "", "http://x")).RunAsync(new LiveTask("t"), state, CancellationToken.None);
+        Check(result.Completed && early == 1 && environment.Done.Count == 2 && state.Memory == "m", $"acted while the reply was being written: {early}/{environment.Done.Count} {result.Message}");
     }
 
     public static async Task TestClaudeSessionReusesProcess()

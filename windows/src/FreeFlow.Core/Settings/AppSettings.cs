@@ -32,7 +32,7 @@ public sealed class AppSettings
         ("th", "Thai"), ("id", "Indonesian"), ("ro", "Romanian"), ("hu", "Hungarian"), ("ca", "Catalan"),
     ];
 
-    public int SchemaVersion { get; set; } = 2;
+    public int SchemaVersion { get; set; } = 3;
     public bool HasCompletedSetup { get; set; }
     public string ApiBaseUrl { get; set; } = Services.ProviderUrls.DefaultBaseUrl;
     public string TranscriptionApiUrl { get; set; } = "";
@@ -52,7 +52,7 @@ public sealed class AppSettings
     public string AiProvider { get; set; } = Services.AiProviders.Claude;
     public string CliModel { get; set; } = "";
     public bool VoiceControlEnabled { get; set; } = true;
-    public string VoiceControlWakeWord { get; set; } = "rainexa, nexa, computador";
+    public string VoiceControlWakeWord { get; set; } = "rainexa";
     public bool VoiceControlPowerShellAllowed { get; set; }
     public string AgentModel { get; set; } = "";
     public bool AgentAutonomous { get; set; }
@@ -66,7 +66,16 @@ public sealed class AppSettings
 
     /// <summary>The microphone stays open and answers to its name, without a shortcut.</summary>
     public bool AlwaysListening { get; set; } = true;
-    public bool SpeakReplies { get; set; } = true;
+    public bool SpeakReplies { get; set; }
+
+    /// <summary>Speech is understood on this PC, without a key and without sending audio anywhere.</summary>
+    public bool LocalVoice { get; set; } = true;
+
+    /// <summary>The small face at the top of the screen.</summary>
+    public bool ShowCapsule { get; set; } = true;
+
+    /// <summary>How the user wants every task done, one per line; also filled in by voice ("de agora em diante…").</summary>
+    public string AgentRules { get; set; } = "";
 
     public bool CommandModeEnabled { get; set; }
     public CommandModeStyle CommandModeStyle { get; set; } = CommandModeStyle.Automatic;
@@ -127,8 +136,15 @@ public sealed class AppSettings
         if (SchemaVersion < 2)
         {
             AiProvider = Services.AiProviders.Claude;
-            if (VoiceControlWakeWord == "computador") VoiceControlWakeWord = "rainexa, nexa, computador";
-            SchemaVersion = 2;
+            if (VoiceControlWakeWord == "computador") VoiceControlWakeWord = "rainexa";
+        }
+
+        // Version 2 answered to two more names and read its replies aloud.
+        if (SchemaVersion < 3)
+        {
+            if (VoiceControlWakeWord == "rainexa, nexa, computador") VoiceControlWakeWord = "rainexa";
+            SpeakReplies = false;
+            SchemaVersion = 3;
         }
 
         AiProvider = Services.AiProviders.Normalize(AiProvider);
@@ -136,8 +152,9 @@ public sealed class AppSettings
         AgentMaxSteps = Math.Max(AgentMaxSteps, 0);
         AgentProvider = AgentProvider is Services.AiProviders.Api or Services.AiProviders.Claude or Services.AiProviders.Codex or Services.AiProviders.Gemini ? AgentProvider : "";
         Routines ??= "";
+        AgentRules ??= "";
         CliModel = (CliModel ?? "").Trim();
-        VoiceControlWakeWord = string.IsNullOrWhiteSpace(VoiceControlWakeWord) ? "rainexa, nexa, computador" : VoiceControlWakeWord.Trim();
+        VoiceControlWakeWord = string.IsNullOrWhiteSpace(VoiceControlWakeWord) ? "rainexa" : VoiceControlWakeWord.Trim();
         CustomVocabulary ??= "";
         CustomSystemPrompt ??= "";
         CustomContextPrompt ??= "";

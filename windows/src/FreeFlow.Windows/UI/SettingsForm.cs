@@ -26,6 +26,9 @@ internal sealed class SettingsForm : Form
     private readonly TextBox _wakeWord;
     private readonly CheckBox _alwaysListening;
     private readonly CheckBox _speakReplies;
+    private readonly CheckBox _localVoice;
+    private readonly CheckBox _capsule;
+    private readonly TextBox _rules;
     private readonly CheckBox _powerShell;
     private readonly CheckBox _autonomous;
     private readonly TextBox _geminiKey;
@@ -105,26 +108,31 @@ internal sealed class SettingsForm : Form
         FormLayout.Header(agent, "Inteligência artificial");
         _aiProvider = FormLayout.Row(agent, "IA para texto e comandos", FormLayout.Choice(
             [(AiProviders.Api, "Chave de API (aba General)"), (AiProviders.Claude, "Minha assinatura Claude (Claude Code)"), (AiProviders.Codex, "Minha assinatura ChatGPT (Codex)"), (AiProviders.Gemini, "Gemini (chave do Google AI Studio)")], s.AiProvider),
-            "Claude e ChatGPT exigem o programa oficial instalado e conectado neste PC. A transcrição da voz continua usando a chave de API.");
+            "Claude e ChatGPT exigem o programa oficial instalado e conectado neste PC. A voz vira texto aqui no PC.");
         _geminiKey = FormLayout.Row(agent, "Chave do Gemini", new TextBox { UseSystemPasswordChar = true, Text = controller.GeminiApiKey },
             "Gratuita em aistudio.google.com. O Google não permite usar o login do Gemini em outros programas.");
         _cliModel = FormLayout.Row(agent, "Modelo da assinatura", new TextBox { Text = s.CliModel, PlaceholderText = "Padrão do programa (no Claude, haiku é o mais rápido)" });
 
         FormLayout.Header(agent, "Comandos de voz");
         _voiceControl = FormLayout.Check(agent, "Executar comandos falados no computador", s.VoiceControlEnabled,
-            "Comece a frase com a palavra abaixo. A IA olha a tela e age passo a passo. Capturas da tela inteira vão para a IA escolhida.");
+            "Ela olha a tela e vai agindo passo a passo. Pra isso, imagens da tela inteira vão pra IA escolhida.");
         _autonomous = FormLayout.Check(agent, "Modo automático: não pedir confirmação para nada", s.AgentAutonomous,
             "O agente poderá apagar, enviar, publicar e comprar sem perguntar, inclusive se um site ou mensagem na tela o enganar. Muitas dessas ações não têm volta.");
         _agentModel = FormLayout.Row(agent, "Modelo do agente", new TextBox { Text = s.AgentModel, PlaceholderText = "Padrão (no Claude: sonnet; haiku é mais rápido)" });
         _agentProvider = FormLayout.Row(agent, "IA do agente", FormLayout.Choice(
             [("", "A mesma do texto"), (AiProviders.Claude, "Claude"), (AiProviders.Codex, "ChatGPT (Codex)"), (AiProviders.Gemini, "Gemini"), (AiProviders.Api, "Chave de API (aba General)")], s.AgentProvider));
-        _alwaysListening = FormLayout.Check(agent, "Modo conversa: microfone sempre ouvindo", s.AlwaysListening,
-            "Chame \"Rainexa\" ou \"Nexa\" a qualquer momento, sem apertar nada. Para achar o nome, o começo de cada fala perto do microfone (até 2 segundos) vai para o Groq. Sem o nome, o resto não sai do PC.");
-        _speakReplies = FormLayout.Check(agent, "Responder em voz alta", s.SpeakReplies);
+        _alwaysListening = FormLayout.Check(agent, "Microfone sempre ouvindo", s.AlwaysListening,
+            "Chame \"Rainexa\" quando quiser, sem apertar nada. Numa ligação (diga \"Rainexa, me liga\" ou clique na carinha), nem o nome precisa.");
+        _localVoice = FormLayout.Check(agent, "Entender a voz aqui no PC", s.LocalVoice,
+            "O som do microfone não sai do computador. Baixa um arquivo de 490 MB uma vez só e ocupa uns 650 MB. Desligado, usa a chave do Groq.");
+        _capsule = FormLayout.Check(agent, "Mostrar a carinha no alto da tela", s.ShowCapsule);
+        _speakReplies = FormLayout.Check(agent, "Falar as respostas em voz alta (normalmente ela só escreve)", s.SpeakReplies);
         _thinkAhead = FormLayout.Check(agent, "Começar a agir enquanto eu falo", s.ThinkWhileSpeaking,
             "Com Ctrl direito + Shift ela já age durante a fala. Segurando só o Ctrl direito, ela pensa e age assim que você solta.");
         _routines = FormLayout.Row(agent, "Rotinas diárias", new TextBox { Text = s.Routines.Replace("\n", "\r\n", StringComparison.Ordinal), Multiline = true, Height = 70, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true },
             "Uma por linha: 08:00 | abra meu e-mail e resuma o que chegou. Só funciona com o PC ligado e desbloqueado.");
+        _rules = FormLayout.Row(agent, "Regras de sempre", new TextBox { Text = s.AgentRules.Replace("\n", "\r\n", StringComparison.Ordinal), Multiline = true, Height = 70, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true },
+            "Uma por linha, valem pra toda tarefa. Também dá pra falar: \"Rainexa, de agora em diante anota tudo em tópicos\".");
         _maxSteps = FormLayout.Row(agent, "Limite de rodadas (0 = sem limite)", new NumericUpDown { Minimum = 0, Maximum = 100000, Value = Math.Min(s.AgentMaxSteps, 100000), Width = 90 });
         _wakeWord = FormLayout.Row(agent, "Palavra de ativação", new TextBox { Text = s.VoiceControlWakeWord });
         _powerShell = FormLayout.Check(agent, "Permitir comandos do PowerShell (avançado)", s.VoiceControlPowerShellAllowed,
@@ -370,6 +378,9 @@ internal sealed class SettingsForm : Form
         s.ThinkWhileSpeaking = _thinkAhead.Checked;
         s.AlwaysListening = _alwaysListening.Checked;
         s.SpeakReplies = _speakReplies.Checked;
+        s.LocalVoice = _localVoice.Checked;
+        s.ShowCapsule = _capsule.Checked;
+        s.AgentRules = Normalize(_rules.Text);
         s.Routines = Normalize(_routines.Text);
         _controller.SetGeminiApiKey(_geminiKey.Text.Trim());
         s.AgentModel = _agentModel.Text.Trim();

@@ -20,12 +20,13 @@ internal static class ActionExecutor
         return AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, condition).Cast<AutomationElement>();
     }
 
-    public static async Task<bool> RunOneAsync(VoiceAction action)
+    /// <param name="exact">For orders carried out without the AI looking first: only a program with exactly that name.</param>
+    public static async Task<bool> RunOneAsync(VoiceAction action, bool exact = false)
     {
         switch (action.Kind)
         {
             case VoiceActionKind.OpenApp:
-                return OpenApp(action.Value);
+                return OpenApp(action.Value, exact);
             case VoiceActionKind.OpenUrl:
                 Process.Start(new ProcessStartInfo(new Uri(action.Value).AbsoluteUri) { UseShellExecute = true });
                 return true;
@@ -43,7 +44,7 @@ internal static class ActionExecutor
         }
     }
 
-    private static bool OpenApp(string name)
+    private static bool OpenApp(string name, bool exact)
     {
         var shortcuts = new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms }
             .Select(Environment.GetFolderPath)
@@ -52,7 +53,7 @@ internal static class ActionExecutor
             .ToList();
         // Exact name first, then the shortest name containing it, never an uninstaller.
         var match = shortcuts.FirstOrDefault(p => string.Equals(Path.GetFileNameWithoutExtension(p), name, StringComparison.CurrentCultureIgnoreCase))
-            ?? shortcuts.Where(p => Path.GetFileNameWithoutExtension(p).Contains(name, StringComparison.CurrentCultureIgnoreCase))
+            ?? shortcuts.Where(p => exact ? HasWords(Path.GetFileNameWithoutExtension(p), name) : Path.GetFileNameWithoutExtension(p).Contains(name, StringComparison.CurrentCultureIgnoreCase))
                 .Where(p => !Path.GetFileNameWithoutExtension(p).Contains("uninstall", StringComparison.OrdinalIgnoreCase)
                     && !Path.GetFileNameWithoutExtension(p).Contains("desinstalar", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(p => Path.GetFileNameWithoutExtension(p).Length)
@@ -62,7 +63,11 @@ internal static class ActionExecutor
             "notepad" or "bloco de notas" => "notepad.exe",
             "calculator" or "calculadora" => "calc.exe",
             "paint" => "mspaint.exe",
-            "explorer" or "file explorer" or "explorador de arquivos" => "explorer.exe",
+            "explorer" or "file explorer" or "explorador de arquivos" or "meus arquivos" or "arquivos" => "explorer.exe",
+            "configurações" or "configuracoes" => "ms-settings:",
+            "chrome" or "google chrome" => "chrome.exe",
+            "edge" or "microsoft edge" => "msedge.exe",
+            "navegador" or "internet" => "https://www.google.com",
             _ => null,
         };
         var launch = match ?? builtIn;
@@ -70,6 +75,10 @@ internal static class ActionExecutor
         Process.Start(new ProcessStartInfo(launch) { UseShellExecute = true });
         return true;
     }
+
+    /// <summary>"Word" is in "Word 2024" but not in "WordPad".</summary>
+    private static bool HasWords(string title, string name) =>
+        $" {VoiceControl.Fold(title)} ".Contains($" {VoiceControl.Fold(name)} ", StringComparison.Ordinal);
 
     /// <summary>Clicks by accessible name; on-screen matches win, but items scrolled out of view work too.</summary>
     private static bool Click(string name)

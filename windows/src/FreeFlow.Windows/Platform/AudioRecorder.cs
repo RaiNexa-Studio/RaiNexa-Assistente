@@ -94,14 +94,14 @@ internal sealed class AudioRecorder : IDisposable
             }
             catch (TimeoutException)
             {
-                throw new AudioRecorderException("The microphone is still closing. Try again.");
+                throw new AudioRecorderException("O microfone ainda tá fechando. Tente de novo.");
             }
         }
 
         Task opened;
         lock (_lock)
         {
-            if (_thread is not null) throw new AudioRecorderException("Already recording.");
+            if (_thread is not null) throw new AudioRecorderException("Já tá gravando.");
             _stopRequested = false;
             _discard = false;
             _anyNonZeroSample = false;
@@ -210,7 +210,7 @@ internal sealed class AudioRecorder : IDisposable
         {
             if (!opened)
             {
-                _opened?.TrySetException(ex is AudioRecorderException ? ex : new AudioRecorderException("Could not start the microphone: " + ex.Message));
+                _opened?.TrySetException(ex is AudioRecorderException ? ex : new AudioRecorderException("Não consegui ligar o microfone: " + ex.Message));
             }
         }
         finally
@@ -325,7 +325,7 @@ internal sealed class AudioRecorder : IDisposable
     private static string OpenErrorMessage(int result) => result switch
     {
         MMSYSERR_ALLOCATED => "The microphone is in use or access is blocked. Check Windows Settings › Privacy › Microphone and allow desktop apps.",
-        MMSYSERR_BADDEVICEID or MMSYSERR_NODRIVER => "No microphone was found. Connect a microphone or choose another one in Settings.",
+        MMSYSERR_BADDEVICEID or MMSYSERR_NODRIVER => "Não achei nenhum microfone. Conecte um ou escolha outro nas configurações.",
         _ => $"Could not open the microphone (error {result}). Check Windows Settings › Privacy › Microphone.",
     };
 }

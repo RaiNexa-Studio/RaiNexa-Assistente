@@ -36,6 +36,8 @@ internal sealed class Speaker : IDisposable
         };
     }
 
+    public string LastText { get; private set; } = "";
+
     /// <summary>When its own voice was last on the speakers, so the microphone does not take it for the user.</summary>
     public DateTime LastSpoke { get; private set; }
 
@@ -58,6 +60,7 @@ internal sealed class Speaker : IDisposable
         }
 
         LastSpoke = DateTime.UtcNow;
+        LastText = text;
         try { _voice.Speak(text, SpeakAsync | PurgeFirst | NotXml); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return; }
         _watch.Start();

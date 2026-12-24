@@ -6,7 +6,7 @@ using FreeFlow.Core.Services;
 
 namespace FreeFlow.Core.Voice;
 
-public enum VoiceActionKind { OpenApp, OpenUrl, TypeText, PressKeys, Click, ClickAt, DoubleClickAt, RightClickAt, Scroll, ReadPage, Listen, PowerShell, Wait, WaitChange, Note }
+public enum VoiceActionKind { OpenApp, OpenUrl, TypeText, PressKeys, Click, ClickAt, DoubleClickAt, RightClickAt, Scroll, ReadPage, Listen, PowerShell, Wait, WaitChange, Note, Show }
 
 public sealed record VoiceAction(VoiceActionKind Kind, string Value)
 {
@@ -25,6 +25,7 @@ public sealed record VoiceAction(VoiceActionKind Kind, string Value)
         VoiceActionKind.ReadPage => "Ler a página inteira",
         VoiceActionKind.Listen => $"Ouvir o áudio por {Value} s",
         VoiceActionKind.Note => "Anotar: " + Value,
+        VoiceActionKind.Show => "Mostrar na tela: " + Value,
         VoiceActionKind.WaitChange => $"Vigiar a tela por até {Value} s",
         _ => $"Esperar {Value} ms",
     };
@@ -60,12 +61,12 @@ public static class VoiceControl
         return NameEnd(text, 0, wakes) ?? (AfterGreeting(text) is var start and > 0 ? NameEnd(text, start, wakes) : null);
     }
 
-    /// <summary>Skips "oi", "ei", "hey" and the like before the name.</summary>
+    /// <summary>Skips "oi", "ei", "hey" and the like before the name, and the "a" that "Rainexa" often starts with in writing.</summary>
     private static int AfterGreeting(string text)
     {
         var position = 0;
         while (position < text.Length && char.IsLetter(text[position])) position++;
-        if (Fold(text[..position]) is not ("oi" or "ei" or "hi" or "hey" or "ola" or "ok" or "eai" or "alo")) return 0;
+        if (Fold(text[..position]) is not ("oi" or "ei" or "hi" or "hey" or "ola" or "ok" or "eai" or "alo" or "a")) return 0;
         while (position < text.Length && !char.IsLetterOrDigit(text[position])) position++;
         return position;
     }
@@ -126,7 +127,7 @@ public static class VoiceControl
         return previous[b.Length];
     }
 
-    internal static string Fold(string value)
+    public static string Fold(string value)
     {
         var builder = new StringBuilder(value.Length);
         foreach (var c in value.Normalize(NormalizationForm.FormD))
@@ -162,6 +163,7 @@ public static class VoiceControl
             "wait" => VoiceActionKind.Wait,
             "wait_change" => VoiceActionKind.WaitChange,
             "note" => VoiceActionKind.Note,
+            "show" => VoiceActionKind.Show,
             "powershell" => VoiceActionKind.PowerShell,
             _ => throw new VoicePlanException("Tipo de ação desconhecido: " + type),
         };
@@ -171,7 +173,8 @@ public static class VoiceControl
     }
 
     private static void Validate(VoiceActionKind kind, string value, bool allowPowerShell)
-    {        switch (kind)
+    {
+        switch (kind)
         {
             case VoiceActionKind.PowerShell when !allowPowerShell:
                 throw new VoicePlanException("O plano pede PowerShell, que está desativado nas configurações.");
@@ -190,6 +193,8 @@ public static class VoiceControl
                 break;
             case VoiceActionKind.ClickAt or VoiceActionKind.DoubleClickAt or VoiceActionKind.RightClickAt when ParsePoint(value) is null:
                 throw new VoicePlanException("Ponto inválido: " + value);
+            case VoiceActionKind.Show when ParsePoint(value) is null || value.Split(',', 3) is not [_, _, { Length: > 1 }]:
+                throw new VoicePlanException("Indicação inválida: " + value);
             case VoiceActionKind.Scroll when ParsePoint(value) is null || !(value.EndsWith("down", StringComparison.Ordinal) || value.EndsWith("up", StringComparison.Ordinal)):
                 throw new VoicePlanException("Rolagem inválida: " + value);
             case VoiceActionKind.Listen when !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) || seconds is < 5 or > 600:
@@ -210,6 +215,7 @@ public static class KeyChord
         ["enter"] = 0x0D, ["esc"] = 0x1B, ["escape"] = 0x1B, ["tab"] = 0x09, ["space"] = 0x20, ["backspace"] = 0x08,
         ["delete"] = 0x2E, ["del"] = 0x2E, ["home"] = 0x24, ["end"] = 0x23, ["pageup"] = 0x21, ["pagedown"] = 0x22,
         ["left"] = 0x25, ["up"] = 0x26, ["right"] = 0x27, ["down"] = 0x28, ["plus"] = 0xBB, ["minus"] = 0xBD,
+        ["mute"] = 0xAD, ["volumedown"] = 0xAE, ["volumeup"] = 0xAF, ["playpause"] = 0xB3,
     };
 
     public static IReadOnlyList<ushort>? Parse(string chord)
