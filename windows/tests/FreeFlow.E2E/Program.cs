@@ -95,6 +95,9 @@ internal static class Program
             Check(NotepadText(notepadWindow) == textAfterDictation, "Cancelled recording typed nothing into Notepad");
             Screenshot("3-after-cancel");
 
+            Check(HasFaceAtTheTop(app.Id), "The face is at the top centre of the screen");
+            Check(Native.GetForegroundWindow() == notepadWindow, "The face did not steal focus from Notepad");
+
             // 3) A second instance refuses to start.
             using (var second = StartFreeFlow(exe, dataDir, audioPath))
             {
@@ -191,6 +194,7 @@ internal static class Program
     private static void Seed(string dataDir, string baseUrl)
     {
         var store = new SettingsStore(dataDir, new DpapiForFreeFlow());
+            LocalVoice = false, // The fake provider must receive the audio.
         var settings = new AppSettings
         {
             HasCompletedSetup = true,
@@ -304,9 +308,26 @@ internal static class Program
             return builder.ToString();
         }).ToList();
 
-    /// <summary>The recording overlay is FreeFlow's only visible tool window.</summary>
+    private static string Title(IntPtr hwnd)
+    {
+        var builder = new StringBuilder(256);
+        Native.GetWindowText(hwnd, builder, builder.Capacity);
+        return builder.ToString();
+    }
+
+    /// <summary>The face at the top of the screen: centred, and at the very top.</summary>
+    private static bool HasFaceAtTheTop(int processId) => VisibleWindows(processId).Any(hwnd =>
+    {
+        if (Title(hwnd) != "Rainexa") return false;
+        Native.GetWindowRect(hwnd, out var r);
+        var screen = Screen.PrimaryScreen!.Bounds;
+        Console.WriteLine($"     face at {r.Left},{r.Top} to {r.Right},{r.Bottom} on {screen.Width}x{screen.Height}");
+        return r.Top == screen.Top && r.Right > r.Left && Math.Abs(((r.Left + r.Right) / 2) - (screen.Left + (screen.Width / 2))) <= 2;
+    });
+
+    /// <summary>The recording overlay is the only visible tool window besides the face.</summary>
     private static bool HasVisibleToolWindow(int processId) =>
-        VisibleWindows(processId).Any(hwnd => (Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) & Native.WS_EX_TOOLWINDOW) != 0);
+        VisibleWindows(processId).Any(hwnd => Title(hwnd) != "Rainexa" && (Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) & Native.WS_EX_TOOLWINDOW) != 0);
 
     /// <summary>Saves the desktop for the CI artifact. FreeFlow's overlay is excluded from capture by design.</summary>
     private static void Screenshot(string name)

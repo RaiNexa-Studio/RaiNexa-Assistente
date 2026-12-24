@@ -6,6 +6,9 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="frase.pcm" LogicalName="frase.pcm" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\FreeFlow.Core\FreeFlow.Core.csproj" />
   </ItemGroup>
 </Project>

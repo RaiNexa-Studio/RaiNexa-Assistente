@@ -394,6 +394,23 @@ internal static class VoiceAndCliTests
         }
     }
 
+    /// <summary>Downloads the real speech model (490 MB), so it only runs when asked: RAINEXA_VOICE_TEST=folder.</summary>
+    public static async Task TestRealEarsOnThisPc()
+    {
+        if (Environment.GetEnvironmentVariable("RAINEXA_VOICE_TEST") is not { Length: > 0 } folder) return;
+        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        await VoiceModels.InstallAsync(folder, [VoiceModels.Ears], http, null, CancellationToken.None);
+        using var source = typeof(VoiceAndCliTests).Assembly.GetManifestResourceStream("frase.pcm")!;
+        using var pcm = new MemoryStream();
+        source.CopyTo(pcm);
+        using var ears = new LocalEars(folder, ["Rainexa"]);
+        ears.Transcribe(pcm.ToArray());
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var heard = ears.Transcribe(pcm.ToArray());
+        Console.WriteLine($"     heard \"{heard}\" in {clock.ElapsedMilliseconds} ms");
+        Check(VoiceControl.ExtractCommand(heard, "rainexa") is { } command && command.Contains("parte você está", StringComparison.Ordinal), heard);
+    }
+
     public static async Task TestStandingRules()
     {
         var talk = new Talk();

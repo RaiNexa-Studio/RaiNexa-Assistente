@@ -57,6 +57,13 @@ jobs:
       - name: Run tests
         run: dotnet run --project windows/tests/FreeFlow.Core.Tests -c Release
 
+      # Real speech recognition on real Windows, with a synthetic sentence.
+      - name: Understand speech on this PC
+        timeout-minutes: 10
+        env:
+          RAINEXA_VOICE_TEST: ${{ runner.temp }}\voz
+        run: dotnet run --project windows/tests/FreeFlow.Core.Tests -c Release -- TestRealEars
+
       - name: Publish win-x64
         run: dotnet publish windows/src/FreeFlow.Windows -c Release -r win-x64 -o out/win-x64
 

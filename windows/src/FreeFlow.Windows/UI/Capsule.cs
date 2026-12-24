@@ -42,6 +42,7 @@ internal sealed class Capsule : LayeredWindow
 
     public Capsule() : base(clickThrough: false)
     {
+        Text = "Rainexa"; // Never drawn; names the window for screen readers and tests.
         Cursor = Cursors.Hand;
         _clock.Tick += (_, _) =>
         {
