@@ -194,10 +194,10 @@ internal static class Program
     private static void Seed(string dataDir, string baseUrl)
     {
         var store = new SettingsStore(dataDir, new DpapiForFreeFlow());
-            LocalVoice = false, // The fake provider must receive the audio.
         var settings = new AppSettings
         {
             HasCompletedSetup = true,
+            LocalVoice = false, // The fake provider must receive the audio.
             ApiBaseUrl = baseUrl,
             ContextCaptureEnabled = true,
             AlertSoundsEnabled = false,
