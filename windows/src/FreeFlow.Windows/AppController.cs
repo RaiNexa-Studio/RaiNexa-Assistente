@@ -6,6 +6,7 @@ using FreeFlow.Core.Pipeline;
 using FreeFlow.Core.Services;
 using FreeFlow.Core.Settings;
 using FreeFlow.Core.Shortcuts;
+using FreeFlow.Core.Voice;
 using FreeFlow.Windows.Platform;
 using FreeFlow.Windows.UI;
 
@@ -780,6 +781,13 @@ internal sealed class AppController : IDisposable
             var bootstrap = parsed.Transcript.Trim();
             if (bootstrap.Length != 0) LastTranscript = bootstrap;
 
+            if (_settings.VoiceControlEnabled && !intent.IsCommandMode
+                && VoiceControl.ExtractCommand(bootstrap, _settings.VoiceControlWakeWord) is { } command)
+            {
+                await RunVoiceCommandAsync(command, session, audioFileName, ct).ConfigureAwait(true);
+                return;
+            }
+
             var context = await ContextForTranscriptionAsync(session.ContextTask, session.ContextGeneration, session.Target).ConfigureAwait(true);
             ct.ThrowIfCancellationRequested();
             var settings = _settings;
@@ -919,7 +927,72 @@ internal sealed class AppController : IDisposable
         _settings.PostProcessingModel,
         _settings.PostProcessingFallbackModel,
         _settings.InstructionExecutionGuardEnabled,
-        AppSettings.EffectiveTimeout(_settings.PostProcessingTimeoutSeconds));
+        TextTimeoutSeconds,
+        TextTransport);
+
+    private bool UsesCli => _settings.AiProvider != AiProviders.Api;
+
+    private LlmTransport? TextTransport => UsesCli ? CliLlm.Transport(_settings.AiProvider, _settings.CliModel) : null;
+
+    // The command line tools start a process per request, so they get at least a minute.
+    private double TextTimeoutSeconds => UsesCli
+        ? Math.Max(CliLlm.MinimumTimeoutSeconds, AppSettings.EffectiveTimeout(_settings.PostProcessingTimeoutSeconds))
+        : AppSettings.EffectiveTimeout(_settings.PostProcessingTimeoutSeconds);
+
+    // MARK: Voice commands
+
+    private async Task RunVoiceCommandAsync(string command, StopSession session, string? audioFileName, CancellationToken ct)
+    {
+        SetStatus("Planejando o comando...");
+        var settings = _settings;
+        var target = session.Target is { } window && !ForegroundContext.IsOwnProcess(window) ? window : null;
+        var names = target is null ? [] : await ActionExecutor.ClickableNamesAsync(target.Window).ConfigureAwait(true);
+        VoicePlan plan;
+        try
+        {
+            plan = await VoiceControl.PlanAsync(
+                command, target?.AppName, target?.WindowTitle, names, settings.VoiceControlPowerShellAllowed,
+                _apiKey, settings.ApiBaseUrl, settings.PostProcessingModel, TextTransport ?? LlmApiTransport.SendAsync, TextTimeoutSeconds, ct).ConfigureAwait(true);
+        }
+        catch (VoicePlanException ex)
+        {
+            _transcriptionCts = null;
+            _transcribingAudioFile = null;
+            FinishWithError(ex.Message, showOverlay: true);
+            return;
+        }
+
+        ct.ThrowIfCancellationRequested();
+        _transcriptionCts = null;
+        _transcribingAudioFile = null;
+        _isTranscribing = false;
+        UpdateEscapeFlag();
+        _overlay.Dismiss();
+        if (audioFileName is not null) _history.DeleteAudioFile(audioFileName);
+        if (plan.Actions.Count == 0)
+        {
+            ShowError(plan.Summary.Length == 0 ? "Não sei fazer isso." : plan.Summary, "Comando não executado");
+            return;
+        }
+
+        var insertionGeneration = _insertionGeneration;
+        using (var confirm = new ConfirmActionsForm(command, plan))
+        {
+            confirm.Shown += (_, _) => WindowActivation.Activate(confirm.Handle);
+            if (confirm.ShowDialog() != DialogResult.OK)
+            {
+                FinishStatus("Comando cancelado");
+                return;
+            }
+        }
+
+        // A newer dictation started while the window was open: that one wins.
+        if (insertionGeneration != _insertionGeneration) return;
+        await WaitForShortcutReleaseAsync().ConfigureAwait(true);
+        var failure = await ActionExecutor.RunAsync(plan, target?.Window ?? IntPtr.Zero).ConfigureAwait(true);
+        if (failure is null) FinishStatus("Comando executado");
+        else ShowError(failure, "Error");
+    }
 
     private void RecordHistory(string raw, string final, string prompt, DictationContext context, string status, SessionIntent intent, string? audioFileName, string debugStatus)
     {

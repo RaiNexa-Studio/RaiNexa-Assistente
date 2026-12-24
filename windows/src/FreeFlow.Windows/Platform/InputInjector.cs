@@ -15,6 +15,36 @@ internal static class InputInjector
 
     public static bool SendEnter() => Send(Key(VirtualKeys.Return, false), Key(VirtualKeys.Return, true));
 
+    /// <summary>Types Unicode text; line breaks become Enter.</summary>
+    public static bool SendText(string text)
+    {
+        foreach (var c in text.ReplaceLineEndings("\n"))
+        {
+            var ok = c == '\n' ? SendEnter() : Send(Unicode(c, false), Unicode(c, true));
+            if (!ok) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Presses keys in order and releases them in reverse.</summary>
+    public static bool SendChord(IReadOnlyList<ushort> keys) =>
+        Send([.. keys.Select(k => Key(k, false)), .. keys.Reverse().Select(k => Key(k, true))]);
+
+    private static INPUT Unicode(char c, bool up) => new()
+    {
+        type = INPUT_KEYBOARD,
+        u = new INPUTUNION
+        {
+            ki = new KEYBDINPUT
+            {
+                wScan = c,
+                dwFlags = KEYEVENTF_UNICODE | (up ? KEYEVENTF_KEYUP : 0),
+                dwExtraInfo = KeyboardHook.InjectedMarker,
+            },
+        },
+    };
+
     public static void SendMaskKey(ushort vk) => Send(Key(vk, false), Key(vk, true));
 
     private static INPUT Key(ushort vk, bool up)

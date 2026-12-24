@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Text;
 using FreeFlow.Core;
 using FreeFlow.Core.History;
+using FreeFlow.Core.Services;
 using FreeFlow.Core.Settings;
 using FreeFlow.Core.Shortcuts;
 using FreeFlow.Windows.Platform;
@@ -19,6 +20,11 @@ internal sealed class SettingsForm : Form
 
     // General
     private readonly TextBox _apiKey;
+    private readonly ComboBox _aiProvider;
+    private readonly TextBox _cliModel;
+    private readonly CheckBox _voiceControl;
+    private readonly TextBox _wakeWord;
+    private readonly CheckBox _powerShell;
     private readonly ComboBox _transcriptionModel;
     private readonly ComboBox _postModel;
     private readonly ComboBox _fallbackModel;
@@ -90,6 +96,18 @@ internal sealed class SettingsForm : Form
         FormLayout.Header(general, "Provider");
         _apiKey = FormLayout.Row(general, "API key", new TextBox { UseSystemPasswordChar = true, Text = controller.ApiKey },
             "Stored encrypted for your Windows account (DPAPI). Use Re-run Setup in the tray menu to change URLs.");
+        _aiProvider = FormLayout.Row(general, "IA para texto e comandos", FormLayout.Choice(
+            [(AiProviders.Api, "Chave de API (acima)"), (AiProviders.Claude, "Minha assinatura Claude (Claude Code)"), (AiProviders.Codex, "Minha assinatura ChatGPT (Codex)")], s.AiProvider),
+            "Claude e ChatGPT exigem o programa oficial instalado e conectado neste PC. A transcrição da voz continua usando a chave de API.");
+        _cliModel = FormLayout.Row(general, "Modelo da assinatura", new TextBox { Text = s.CliModel, PlaceholderText = "Padrão do programa (no Claude, haiku é o mais rápido)" });
+
+        FormLayout.Header(general, "Comandos de voz");
+        _voiceControl = FormLayout.Check(general, "Executar comandos falados no computador", s.VoiceControlEnabled,
+            "Comece a frase com a palavra abaixo. Você vê a lista de ações e confirma antes de qualquer coisa acontecer.");
+        _wakeWord = FormLayout.Row(general, "Palavra de ativação", new TextBox { Text = s.VoiceControlWakeWord });
+        _powerShell = FormLayout.Check(general, "Permitir comandos do PowerShell (avançado)", s.VoiceControlPowerShellAllowed,
+            "Um script do PowerShell pode alterar ou apagar qualquer coisa que você possa. Leia antes de confirmar.");
+
         _transcriptionModel = FormLayout.Row(general, "Transcription model", FormLayout.EditableModel(s.TranscriptionModel, ModelConfiguration.TranscriptionModels));
         _postModel = FormLayout.Row(general, "Cleanup model", FormLayout.EditableModel(s.PostProcessingModel, ModelConfiguration.LlmModels));
         _fallbackModel = FormLayout.Row(general, "Fallback model", FormLayout.EditableModel(s.PostProcessingFallbackModel, ModelConfiguration.LlmModels));
@@ -314,6 +332,11 @@ internal sealed class SettingsForm : Form
         // Start from the live settings so changes made elsewhere while this window was open (tray
         // microphone/vocabulary, Setup URLs) are kept; fields below come from this form.
         var s = Clone(_controller.Settings);
+        s.AiProvider = FormLayout.Selected(_aiProvider, AiProviders.Api);
+        s.CliModel = _cliModel.Text.Trim();
+        s.VoiceControlEnabled = _voiceControl.Checked;
+        s.VoiceControlWakeWord = _wakeWord.Text.Trim();
+        s.VoiceControlPowerShellAllowed = _powerShell.Checked;
         s.TranscriptionModel = _transcriptionModel.Text.Trim();
         s.PostProcessingModel = _postModel.Text.Trim();
         s.PostProcessingFallbackModel = _fallbackModel.Text.Trim();

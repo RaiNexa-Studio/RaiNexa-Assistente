@@ -10,7 +10,7 @@ public sealed record TranscriptCommandParsingResult(string Transcript, bool Shou
 public static class TranscriptCommands
 {
     private static readonly Regex TrailingPressEnter = new(
-        @"(?:^|[ \t\r\n,;:\-]+)press[ \t\r\n]+enter[\s\p{P}]*$",
+        @"(?:^|[ \t\r\n,;:\-]+)(?:press|pressione|pressiona|aperte|aperta|apertar|dê|dá)[ \t\r\n]+enter[\s\p{P}]*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 

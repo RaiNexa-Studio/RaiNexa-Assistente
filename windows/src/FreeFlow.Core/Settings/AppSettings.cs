@@ -48,6 +48,13 @@ public sealed class AppSettings
     public ShortcutBinding? SavedToggleCustomShortcut { get; set; }
     public ShortcutBinding? SavedCopyAgainCustomShortcut { get; set; }
 
+    /// <summary>"api" (key), "claude" or "codex" (signed-in command line tool). Transcription always uses the API.</summary>
+    public string AiProvider { get; set; } = Services.AiProviders.Api;
+    public string CliModel { get; set; } = "";
+    public bool VoiceControlEnabled { get; set; } = true;
+    public string VoiceControlWakeWord { get; set; } = "computador";
+    public bool VoiceControlPowerShellAllowed { get; set; }
+
     public bool CommandModeEnabled { get; set; }
     public CommandModeStyle CommandModeStyle { get; set; } = CommandModeStyle.Automatic;
     public CommandModeManualModifier CommandModeManualModifier { get; set; } = CommandModeManualModifier.Alt;
@@ -103,6 +110,9 @@ public sealed class AppSettings
         HoldShortcut = (HoldShortcut ?? ShortcutBinding.DefaultHold).NormalizedForStorageMigration();
         ToggleShortcut = (ToggleShortcut ?? ShortcutBinding.DefaultToggle).NormalizedForStorageMigration();
         CopyAgainShortcut = (CopyAgainShortcut ?? ShortcutBinding.Disabled).NormalizedForStorageMigration();
+        AiProvider = Services.AiProviders.Normalize(AiProvider);
+        CliModel = (CliModel ?? "").Trim();
+        VoiceControlWakeWord = string.IsNullOrWhiteSpace(VoiceControlWakeWord) ? "computador" : VoiceControlWakeWord.Trim();
         CustomVocabulary ??= "";
         CustomSystemPrompt ??= "";
         CustomContextPrompt ??= "";
