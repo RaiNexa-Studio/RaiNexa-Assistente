@@ -66,16 +66,16 @@ jobs:
       - name: Upload win-x64 build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: FreeFlow-windows-x64
-          path: out/win-x64/FreeFlow.exe
+          name: RaiNexa-windows-x64
+          path: out/win-x64/RaiNexa.exe
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload win-arm64 build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: FreeFlow-windows-arm64
-          path: out/win-arm64/FreeFlow.exe
+          name: RaiNexa-windows-arm64
+          path: out/win-arm64/RaiNexa.exe
           if-no-files-found: error
           retention-days: 14
 
@@ -86,13 +86,13 @@ jobs:
 
       - name: Run end-to-end test
         timeout-minutes: 10
-        run: out/e2e/FreeFlow.E2E.exe out/win-x64/FreeFlow.exe e2e-artifacts
+        run: out/e2e/FreeFlow.E2E.exe out/win-x64/RaiNexa.exe e2e-artifacts
 
       - name: Upload end-to-end screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: FreeFlow-windows-e2e-screenshots
+          name: RaiNexa-windows-e2e-screenshots
           path: e2e-artifacts/
           if-no-files-found: ignore
           retention-days: 14
