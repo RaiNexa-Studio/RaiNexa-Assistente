@@ -1,7 +1,7 @@
 # RaiNexa para Windows
 
-Você fala e ela faz. A Rainexa mora numa carinha no alto da tela: escuta, olha a tela, clica, digita, confere o resultado
-e vai até o fim. Versão de teste, pra uso pessoal.
+Você fala e ela faz. A Rainexa mora numa carinha no alto da tela e fica ouvindo o tempo todo. Só age quando você fala o
+nome dela: olha a tela, clica, digita, confere o resultado e vai até o fim. Versão de teste, pra uso pessoal.
 
 ## 1. Instalar
 1. Extraia o ZIP e deixe o `RaiNexa.exe` numa pasta fixa, por exemplo `C:\RaiNexa`.
@@ -13,7 +13,7 @@ e vai até o fim. Versão de teste, pra uso pessoal.
    Entre com a sua assinatura e feche a janela.
 3. Abra o `RaiNexa.exe`. O Windows vai dizer que não conhece o arquivo, porque ele não tem assinatura digital paga:
    **Mais informações > Executar assim mesmo**.
-4. Clique em **Salvar e começar**. Na primeira vez ela baixa o "ouvido" (490 MB, ocupa uns 650 MB). A carinha mostra
+4. Confira a opção **Fazer tudo sozinha, sem pedir confirmação** (veja o item 4) e clique em **Salvar e começar**. Na primeira vez ela baixa o "ouvido" (490 MB, ocupa uns 650 MB). A carinha mostra
    o andamento. Se a internet cair, ela continua de onde parou.
 
 Não precisa mais de chave do Groq. O ouvido roda no seu PC e usa perto de 1 GB de memória.
@@ -23,19 +23,19 @@ Não precisa mais de chave do Groq. O ouvido roda no seu PC e usa perto de 1 GB 
 | Carinha | O que quer dizer |
 |---|---|
 | Cinza, olhos fechados | Microfone desligado |
-| Olhos abertos, anel fraco | Esperando você chamar |
-| Anel forte | Ligação aberta |
+| Olhos abertos | De butuca: ouvindo, esperando o nome |
 | Olhos grandes, anel pulsando | Ouvindo você |
 | Anel girando, olhos indo e vindo | Trabalhando. O passo aparece escrito ao lado |
 | Olhos meio fechados | Tarefa pausada |
 
-**Clique** nela pra abrir ou desligar a ligação. **Botão direito** abre o menu.
+**Clique** nela pra abrir o menu. Lá dá pra desligar o microfone.
 
 ## 3. Falar com ela
-**Chamando pelo nome:** "Rainexa, abre a calculadora".
+O microfone fica sempre aberto. Comece com o nome e diga o que quer: "Rainexa, faz esse curso completo pra mim".
 
-**Em ligação:** diga "Rainexa, me liga" ou clique na carinha. Daí em diante é só falar, sem o nome. Pra desligar, diga
-"tchau" ou clique de novo. O trabalho continua depois que você desliga.
+Conversa sem o nome ela ouve e ignora. Pode falar com a família à vontade. Falar *dela* ("a Rainexa abre programas") também
+não conta como ordem. O nome vale pra tudo, até pra parar: "Rainexa, para". Se você disser só "Rainexa", ela responde "Oi?" e
+espera uns 6 segundos pela ordem.
 
 Ela começa enquanto você ainda fala. Dá pra emendar tudo numa frase só:
 "Rainexa, abre a calculadora, depois procura um vídeo de violão e depois faz esse curso inteiro pra mim".
@@ -56,17 +56,22 @@ Ela responde por escrito, na barrinha. Se quiser voz, ligue em Configurações >
 **Ditar um texto:** segure **Ctrl direito**, fale e solte.
 
 ## 4. Modo automático
-No primeiro comando ela pergunta como você quer trabalhar:
-- **Sim:** faz tudo sem pedir confirmação. Isso inclui apagar, enviar, publicar e comprar, se ela entender que a tarefa pede.
+Você escolhe na instalação, e muda quando quiser em Configurações > RaiNexa:
+- **Marcado:** faz tudo sem pedir confirmação. Isso inclui apagar, enviar, publicar e comprar, se ela entender que a tarefa pede.
   Uma página maliciosa também pode tentar enganar a IA.
-- **Não:** pede um "ok" antes dessas ações. Dá pra responder "pode" ou "não" por voz.
+- **Desmarcado:** pede um "ok" antes dessas ações. Responda "Rainexa, pode" ou "Rainexa, não".
 
 **Pra parar na hora: Esc ou "Rainexa, para".** Se você pegar o mouse, ela espera e volta sozinha uns 3 segundos depois
 que você soltar.
 
 ## 5. Fazer um curso inteiro
 Abra o curso com o login já feito e dê a ordem. Ela lê as aulas, toca e ouve os vídeos, baixa os PDFs, responde os
-exercícios e os quizzes, anota, passa pra próxima etapa e fecha as abas que abriu. As anotações ficam em `Documentos\RaiNexa`.
+exercícios e os quizzes, passa pra próxima etapa e fecha as abas que abriu.
+
+**Anotações no Word:** diga "Rainexa, faz esse curso e vai anotando no Word os pontos mais importantes". Ela monta o arquivo do
+Word enquanto trabalha, com um título pra cada aula, salva a cada anotação em `Documentos\RaiNexa` e abre no fim. Vale também
+pra análise e resumo: "Rainexa, analisa esse trabalho e anota no Word". Se o arquivo estiver aberto no Word, ela salva numa cópia
+ao lado, com (2) no nome.
 
 **A prova final do certificado é com você.** Ela faz o resto, monta um guia de estudo, deixa a prova aberta sem iniciar e
 avisa. Depois que passar, diga: "Rainexa, baixa o certificado e fecha as abas".
@@ -92,24 +97,25 @@ limite da sua assinatura, e tarefas longas gastam bastante. Confira os termos de
   ou desligar o ouvido local.
 - O texto do que você fala pra ela, e **imagens da tela inteira** durante as tarefas, vão pra IA escolhida. Feche o que não
   quiser mostrar.
-- Em ligação, o que for dito perto do microfone também pode virar texto e ir pra IA. Avise quem estiver por perto.
+- O que for dito sem o nome dela vira texto só na memória do seu PC, pra procurar o nome, e é descartado. Não é gravado nem vai
+  pra IA. Com o ouvido local desligado, o começo de cada fala vai pro Groq.
 - Chaves e histórico ficam criptografados no seu PC.
 
 ## 9. Limites
 - Ordens simples (abrir programa ou site, rolar, trocar de aba, volume, clicar num botão pelo nome) saem na hora. O que
   precisa de inteligência leva alguns segundos por passo, porque a IA recebe fotos da tela, não vídeo contínuo.
-- Se ela não entender o nome, fale "Rainexa" com calma. Em ligação o nome não faz falta.
-- Um vídeo tocando nas caixas de som durante a ligação pode confundir. Fone de ouvido resolve.
+- Às vezes ela não reconhece o nome na primeira. Fale "Rainexa" com calma e repita.
+- Se alguém em casa se chama Vanessa ou Nessa, o som é parecido. Ela foi ajustada pra ignorar esses nomes.
 - Para em CAPTCHA, login e código por SMS.
 - Não controla programas abertos como administrador. PowerShell vem desligado.
 
 ## 10. Lista de teste
 1. A carinha aparece no alto da tela e o download termina.
 2. "Rainexa, abre a calculadora."
-3. "Rainexa, me liga." Depois, sem o nome: "procura um vídeo de violão no YouTube".
-4. "Abre o Bloco de Notas e escreve um poema curto." No meio, mexa o mouse: ela espera e volta sozinha.
+3. Converse uns minutos perto do computador sem falar o nome. Ela não pode fazer nada.
+4. "Rainexa, abre o Bloco de Notas e escreve um poema curto." No meio, mexa o mouse: ela espera e volta sozinha.
 5. "Rainexa, para." E depois: "Rainexa, continua."
-6. Um curso curto.
+6. Um curso curto: "Rainexa, faz esse curso completo e vai anotando no Word".
 
 Se algo falhar, mande um print e diga qual foi o item.
 

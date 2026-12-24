@@ -58,18 +58,27 @@ public sealed class LocalEars : IDisposable
             lock (_lock)
             {
                 if (_disposed) return "";
-                using var stream = _recognizer.CreateStream();
                 // The model guesses the language from the sound, and gets short orders wrong. Hearing a sentence
-                // in Portuguese first settles it; that sentence is then cut from the result by its time.
-                stream.AcceptWaveform(SampleRate, [.. _leadIn, .. samples]);
-                _recognizer.Decode(stream);
-                var result = stream.Result;
-                var own = result.Tokens.Zip(result.Timestamps).Where(t => t.Second >= ((float)_leadIn.Length / SampleRate) - 0.1f).Select(t => t.First);
-                if (string.Concat(own).Trim(' ', '.', '?', '!', ',') is { Length: > 0 } piece) text.Add(piece);
+                // in Portuguese first settles it. Sometimes it then takes the talk as finished and writes nothing more.
+                var piece = Recognize(samples, _leadIn);
+                if (piece.Length == 0) piece = Recognize(samples, []);
+                if (piece.Length != 0) text.Add(piece);
             }
         }
 
         return string.Join(' ', text);
+    }
+
+    /// <param name="leadIn">Heard first, then cut from the result by its time.</param>
+    private string Recognize(float[] samples, float[] leadIn)
+    {
+        using var stream = _recognizer.CreateStream();
+        stream.AcceptWaveform(SampleRate, [.. leadIn, .. samples]);
+        _recognizer.Decode(stream);
+        var result = stream.Result;
+        if (result.Tokens is not { Length: > 0 } || result.Timestamps is null) return ""; // Null when there are no words.
+        var own = result.Tokens.Zip(result.Timestamps).Where(t => t.Second >= ((float)leadIn.Length / SampleRate) - 0.1f).Select(t => t.First);
+        return string.Concat(own).Trim(' ', '.', '?', '!', ',');
     }
 
     private static float[] Samples(ReadOnlySpan<byte> pcm)

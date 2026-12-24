@@ -15,7 +15,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _microphoneMenu = new("Qual microfone");
     private readonly ToolStripMenuItem _launchAtLoginItem = new("Abrir junto com o Windows");
     private readonly ToolStripMenuItem _listenItem = new("Microfone sempre ouvindo");
-    private readonly ToolStripMenuItem _callItem = new("Ligação (sem precisar chamar o nome)");
     private SettingsForm? _settingsForm;
     private ApiSetupForm? _setupForm;
 
@@ -33,8 +32,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
             settings.AlwaysListening = !settings.AlwaysListening;
             _controller.ApplySettings(settings, _controller.ApiKey, _controller.TranscriptionApiKey);
         };
-        _callItem.Click += (_, _) => _controller.SetCall(!_controller.IsInCall);
-        menu.Items.Add(_callItem);
         menu.Items.Add(_listenItem);
         _recordItem.Click += (_, _) => _controller.ToggleRecording();
         menu.Items.Add(_recordItem);
@@ -60,8 +57,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         };
         _controller.Capsule.MouseClick += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left) _controller.SetCall(!_controller.IsInCall);
-            else if (e.Button == MouseButtons.Right) menu.Show(Cursor.Position);
+            if (e.Button is MouseButtons.Left or MouseButtons.Right) menu.Show(Cursor.Position);
         };
         _controller.StateChanged += RefreshState;
         RefreshState();
@@ -74,7 +70,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         var status = _controller.ErrorMessage is { Length: > 0 } error && _controller.Status == "Error" ? "Error: " + error : _controller.Status;
         _statusItem.Text = status.Length > 80 ? status[..77] + "…" : status;
         _listenItem.Checked = _controller.IsListening;
-        _callItem.Checked = _controller.IsInCall;
         var tip = "RaiNexa: " + (_controller.IsListening && status == "Ready" ? "ouvindo, é só chamar" : status);
         _tray.Text = tip.Length > 127 ? tip[..126] : tip;
         _tray.Icon = _controller.IsRecording ? TrayIcons.Recording : _controller.IsTranscribing ? TrayIcons.Transcribing : TrayIcons.Idle;

@@ -122,7 +122,7 @@ internal sealed class SettingsForm : Form
         _agentProvider = FormLayout.Row(agent, "IA do agente", FormLayout.Choice(
             [("", "A mesma do texto"), (AiProviders.Claude, "Claude"), (AiProviders.Codex, "ChatGPT (Codex)"), (AiProviders.Gemini, "Gemini"), (AiProviders.Api, "Chave de API (aba General)")], s.AgentProvider));
         _alwaysListening = FormLayout.Check(agent, "Microfone sempre ouvindo", s.AlwaysListening,
-            "Chame \"Rainexa\" quando quiser, sem apertar nada. Numa ligação (diga \"Rainexa, me liga\" ou clique na carinha), nem o nome precisa.");
+            "Ela ouve o tempo todo, mas só age quando você fala o nome: \"Rainexa, faz tal coisa\". O resto da conversa ela ignora.");
         _localVoice = FormLayout.Check(agent, "Entender a voz aqui no PC", s.LocalVoice,
             "O som do microfone não sai do computador. Baixa um arquivo de 490 MB uma vez só e ocupa uns 650 MB. Desligado, usa a chave do Groq.");
         _capsule = FormLayout.Check(agent, "Mostrar a carinha no alto da tela", s.ShowCapsule);

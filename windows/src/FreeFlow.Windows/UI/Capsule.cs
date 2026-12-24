@@ -12,9 +12,6 @@ internal enum CapsuleMood
     /// <summary>Listening for its name.</summary>
     Waiting,
 
-    /// <summary>A call is open: everything said is for it.</summary>
-    Call,
-
     /// <summary>The user is talking to it.</summary>
     Hearing,
 
@@ -177,8 +174,7 @@ internal static class CapsuleArt
             CapsuleMood.Paused => new Look(0.35f, 0, 0.45f, 0),
             CapsuleMood.Hearing => new Look(Round(1.15f * blink), 0, Round(0.75f + (level * 0.25f)), 0),
             CapsuleMood.Working => new Look(blink, Round((float)Math.Sin(time * 1.7) * 0.9f), 1, (float)(time * 220 % 360)),
-            CapsuleMood.Call => new Look(blink, 0, Round(0.85f + ((float)Math.Sin(time * 2.2) * 0.15f)), 0),
-            _ => new Look(0.8f * blink, 0, 0.55f, 0),
+            _ => new Look(blink, 0, 0.7f, 0),
         };
     }
 

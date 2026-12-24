@@ -6,11 +6,10 @@ using FreeFlow.Windows.UI;
 
 namespace FreeFlow.Windows;
 
-/// <summary>The open line to the user: a microphone that answers to its name, or to everything in a call, while tasks run.</summary>
+/// <summary>The open line to the user: a microphone that is always open and answers only to its name, while tasks run.</summary>
 internal sealed partial class AppController : IEarHost
 {
     private const int EarRequestsPerMinute = 14; // Without local speech: leaves room, within Groq's free 20 a minute, for lessons.
-    private static readonly TimeSpan ReplyWindow = TimeSpan.FromSeconds(10);
     private static readonly string VoiceFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RaiNexa", "voz");
 
     private readonly Speaker _speaker = new();
@@ -26,17 +25,14 @@ internal sealed partial class AppController : IEarHost
     private LocalEars? _ears;
     private bool _earsLoading;
     private DateTime _earsTried;
-    private bool _inCall;
     private string _earProblem = "";
     private AgentJob? _early;
     private ConfirmActionsForm? _confirm;
-    private DateTime _replyUntil;
     private DateTime _hearingUntil;
     private DateTime _earAlive;
 
     public Capsule Capsule => _capsule;
     public bool IsListening => _ear is not null;
-    public bool IsInCall => _inCall;
 
     /// <summary>Speech can be turned into text, here or with the key.</summary>
     public bool CanHear => _ears is not null || HasApiKey;
@@ -68,8 +64,7 @@ internal sealed partial class AppController : IEarHost
         _ear?.Dispose();
         _ear = null;
         if (_settings.LocalVoice && _settings.HasCompletedSetup) _ = LoadEarsAsync();
-        if (!wanted) _inCall = false;
-        else if (CanHear) _ = OpenEarAsync();
+        if (wanted && CanHear) _ = OpenEarAsync();
         if (_settings.HasCompletedSetup) WarmAgent(renew: true);
         UpdateCapsule();
     }
@@ -165,39 +160,16 @@ internal sealed partial class AppController : IEarHost
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Say("Não consegui entender agora: " + ex.Message, false);
+            Say("Não consegui entender agora: " + ex.Message);
         }
 
         UpdateCapsule();
-    }
-
-    /// <summary>Opens or closes a call: while it is open, the name is not needed.</summary>
-    public void SetCall(bool open)
-    {
-        if (open && _ear is null)
-        {
-            if (!CanHear)
-            {
-                _capsule.Tell("Ainda tô preparando o ouvido. Já já dá.");
-                return;
-            }
-
-            _settings.AlwaysListening = true;
-            _store.SaveSettings(_settings);
-            ApplyListening();
-        }
-
-        _inCall = open;
-        _capsule.Tell(open ? "Ligação aberta. Fala direto, sem chamar meu nome." : "Desliguei. Se precisar, me chama: Rainexa.");
-        UpdateCapsule();
-        StateChanged?.Invoke();
     }
 
     private void UpdateCapsule() => _capsule.Mood =
         _ear is null || _earProblem.Length != 0 ? CapsuleMood.Off
         : DateTime.UtcNow < _hearingUntil || _live.IsHearing ? CapsuleMood.Hearing
         : _talk.Current is not null ? CapsuleMood.Working
-        : _inCall ? CapsuleMood.Call
         : _talk.Paused.Count != 0 ? CapsuleMood.Paused
         : CapsuleMood.Waiting;
 
@@ -208,19 +180,12 @@ internal sealed partial class AppController : IEarHost
 
     bool IEarHost.Local => _ears is not null;
 
-    /// <summary>While a lesson plays on the speakers, its voice must not be taken for the user's.</summary>
-    bool IEarHost.InCall => _inCall && _desktop is not { IsListeningToPc: true };
-
     /// <summary>The push-to-talk recording and the ear must not both answer.</summary>
     bool IEarHost.Busy => _isRecording || _isTranscribing;
 
     bool IEarHost.ActWhileSpeaking => _settings.ThinkWhileSpeaking;
     bool IEarHost.AllowRisky => _settings.AgentAutonomous;
     bool IEarHost.IsConfirming => _confirm is not null;
-
-    /// <summary>Right after RaiNexa asks or answers, the user can reply without the name.</summary>
-    bool IEarHost.ExpectsReply(Utterance utterance) =>
-        (_confirm is not null || (_talk.Current is null && utterance.StartedAt < _replyUntil)) && utterance.StartedAt > _speaker.LastSpoke.AddMilliseconds(300);
 
     string IEarHost.SpokenDuring(Utterance utterance) => _speaker.LastSpoke > utterance.StartedAt.AddMilliseconds(-500) ? _speaker.LastText : "";
 
@@ -233,24 +198,14 @@ internal sealed partial class AppController : IEarHost
         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; } // The agent tries by looking.
     }
 
-    Task<bool> IEarHost.ReadyToActAsync(bool mayAsk)
-    {
-        if (!_settings.AgentModeChosen && mayAsk) ChooseAgentMode();
-        return Task.FromResult(_settings.AgentModeChosen);
-    }
-
     void IEarHost.Answer(bool yes)
     {
         if (_confirm is { } confirm) confirm.DialogResult = yes ? DialogResult.OK : DialogResult.Cancel;
     }
 
-    void IEarHost.Say(string text, bool expectReply) => Say(text, expectReply);
+    void IEarHost.Say(string text) => Say(text);
 
-    void IEarHost.StopSpeaking()
-    {
-        _speaker.Stop();
-        _replyUntil = default;
-    }
+    void IEarHost.StopSpeaking() => _speaker.Stop();
 
     void IEarHost.Caption(string text, bool final)
     {
@@ -258,8 +213,6 @@ internal sealed partial class AppController : IEarHost
         _capsule.Tell("“" + text + "”", brief: true);
         UpdateCapsule();
     }
-
-    void IEarHost.Call(bool open) => SetCall(open);
 
     /// <summary>Short speech to text: on this PC when possible, else with the key and within its limits. Null when it cannot.</summary>
     private async Task<string?> HearAsync(byte[] pcm)
@@ -291,14 +244,12 @@ internal sealed partial class AppController : IEarHost
             : service.TranscribeAsync(wav, name, ct);
     }
 
-    private void Say(string text, bool expectReply)
+    private void Say(string text)
     {
         LastTranscript = text;
         _capsule.Tell(text);
         if (!_settings.ShowCapsule) _overlay.ShowError(text, Capsule.ReadingTime(text));
         if (_settings.SpeakReplies) _speaker.Say(text);
-        // Reading or hearing it takes a while; the window starts after that.
-        _replyUntil = expectReply ? DateTime.UtcNow + ReplyWindow + Capsule.ReadingTime(text) : default;
         UpdateCapsule();
     }
 

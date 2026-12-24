@@ -116,8 +116,10 @@ public sealed class ScreenAgent(IAgentEnvironment environment, LlmTransport tran
           downloads, timers and videos you cannot listen to. After every action the app already waits for the screen to settle.
         - show: "x,y,text". Draws a circle there with a short note beside it, for the user to see; it does not click.
           Use it when they ask where something is or want to be taught, one step at a time.
-        - note: Markdown appended to the user's notes file. Use it when the user asks for notes or a summary:
-          write the key points in your own words as you go, not copies of the material.
+        - note: Markdown (headings, lists, tables, bold) added to the user's Word document, which the app creates, saves
+          and opens at the end. Use it whenever the user asks for notes, a summary, an analysis or a report, also when they
+          say "no Word": it is instant, so do not open Word yourself. Write the key points in your own words as you go,
+          under a heading for each lesson or subject, not copies of the material.
         {{{(allowPowerShell ? "- powershell: a script, only when nothing else can do it" : "PowerShell is disabled.")}}}
         Set risky=true on an action that deletes, sends, publishes, buys, pays, or changes account or security settings.
         memory replaces your previous memory (max {{{MaxMemory}}} characters). Keep there what is done and what is left: older steps are forgotten.

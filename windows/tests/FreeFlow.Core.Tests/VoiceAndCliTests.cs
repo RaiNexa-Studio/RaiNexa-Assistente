@@ -160,7 +160,7 @@ internal static class VoiceAndCliTests
                 return done.Task;
             },
             (_, _, _) => Task.FromResult(Router.Dequeue()),
-            (text, _) => Said.Add(text));
+            Said.Add);
 
         public async Task Hear(string text)
         {
@@ -201,9 +201,6 @@ internal static class VoiceAndCliTests
         Check(talk.Conversation.Current == course, "continues when asked");
         await talk.Hear("cancela");
         Check(talk.Conversation.IsIdle, "cancelled for good");
-        talk.Router.Enqueue("{\"kind\":\"none\"}");
-        await talk.Conversation.HearAsync("compre agora mesmo", named: false);
-        Check(talk.Conversation.IsIdle && talk.Router.Count == 0, "speech from a video starts nothing");
     }
 
     public static async Task TestConversationEarlyStart()
@@ -281,12 +278,10 @@ internal static class VoiceAndCliTests
         public Ear() => Live = new LiveEar(Talk.Conversation, this);
         public string Names => "rainexa, nexa";
         public bool Local { get; set; } = true;
-        public bool InCall { get; set; }
         public bool Busy => false;
         public bool ActWhileSpeaking => true;
         public bool AllowRisky => false;
         public bool IsConfirming => false;
-        public bool ExpectsReply(FreeFlow.Core.Audio.Utterance utterance) => false;
         public string SpokenDuring(FreeFlow.Core.Audio.Utterance utterance) => Spoken;
         public Task<string?> TranscribeAsync(byte[] pcm) => Task.FromResult<string?>(Next);
         public Task<bool> RunAsync(VoiceAction action)
@@ -295,12 +290,10 @@ internal static class VoiceAndCliTests
             return Task.FromResult(action.Value != "Opção Sumida");
         }
 
-        public Task<bool> ReadyToActAsync(bool mayAsk) => Task.FromResult(true);
         public void Answer(bool yes) { }
-        public void Say(string text, bool expectReply) => Said.Add(text);
+        public void Say(string text) => Said.Add(text);
         public void StopSpeaking() => Stops++;
         public void Caption(string text, bool final) { }
-        public void Call(bool open) => InCall = open;
 
         /// <summary>Speaks in growing pieces; the last one is the whole sentence.</summary>
         public async Task Speak(bool end, params string[] parts)
@@ -349,24 +342,20 @@ internal static class VoiceAndCliTests
         await ear.Speak(true, "Nexa, para");
         Check(ear.Talk.Conversation.Current is null && ear.Talk.Conversation.Paused.Count == 1, "stop");
 
-        var call = new Ear();
-        await call.Speak(true, "Anexa, me liga.");
-        Check(call.InCall, "opens a call");
-        await call.Speak(true, "rola pra baixo");
-        Check(call.Ran.Count == 1, "no name needed in a call");
-        call.Talk.Router.Enqueue("""{"kind":"new","text":"procurar voos para Recife","say":"Procurando."}""");
-        await call.Speak(true, "queria ver uns voos pra Recife em janeiro");
-        Check(call.Talk.Started.Single().Task.Current.Speaking == false && call.Talk.Router.Count == 0, "starts from an unfinished sentence, asking the AI once");
-        call.Spoken = "Encontrei três voos para Recife, o mais barato sai de manhã.";
-        var stops = call.Stops;
-        await call.Speak(true, "encontrei três voos para Recife o mais barato");
-        Check(call.Stops == stops && call.Talk.Started.Count == 1, "does not answer its own voice");
-        call.Talk.Router.Enqueue("""{"kind":"adjust","text":"o da tarde","say":"Certo."}""");
-        await call.Speak(true, "encontrei três voos não prefiro o da tarde");
-        Check(call.Stops > stops && call.Talk.Started[0].Task.Current.Text.Contains("o da tarde", StringComparison.Ordinal), "talking over it interrupts and adjusts");
-        call.Spoken = "";
-        await call.Speak(true, "tchau");
-        Check(!call.InCall && call.Talk.Conversation.Current is not null, "hanging up does not stop the work");
+        var idle = new Ear();
+        await idle.Speak(true, "Rainexa, paga.");
+        Check(idle.Talk.Started.Count == 0, "a misheard \"para\" must never become a payment");
+
+        var called = new Ear();
+        await called.Speak(true, "Rainexa?");
+        Check(called.Talk.Said.Count == 0 && called.Said is ["Oi?"], "answers when only called");
+        await called.Speak(true, "rola pra baixo");
+        await called.Speak(true, "rola pra baixo");
+        Check(called.Ran.Count == 1, "right after being called one order needs no name, the next one does");
+        called.Spoken = "Encontrei três voos para Recife, o mais barato sai de manhã.";
+        var stops = called.Stops;
+        await called.Speak(true, "encontrei três voos para Recife o mais barato");
+        Check(called.Stops == stops && called.Talk.Started.Count == 0, "does not answer its own voice");
 
         var both = new Ear();
         await both.Speak(true, "Rainexa, faz o curso inteiro");
@@ -382,15 +371,77 @@ internal static class VoiceAndCliTests
     public static void TestNameAsItIsHeard()
     {
         // Real output of the recognizer for "Rainexa" and "Nexa" said by different voices.
+        const string name = "rainexa";
         foreach (var (heard, rest) in new[]
         {
-            ("Hainexa, me liga.", "me liga."), ("A Nexa continua.", "continua."), ("Anexa, em que parte você está?", "em que parte você está?"), ("A Nets para.", "para."),
-            ("Ah, Netsha, para.", "para."), ("Nessa, me liga.", "me liga."), ("Neto para.", "para."), ("Ranexa, pá.", "pá."), ("Hinex clica em salvar", "clica em salvar"),
-            ("Oi, Nessa, abre o navegador.", "abre o navegador."), ("Erra Nexa", ""),
-        }) Check(SpokenName.After(heard) == rest, heard);
-        foreach (var text in new[] { "Anexa esse arquivo no e-mail", "Nessa aula a gente viu", "Oi, tudo bem?", "O próximo passo é", "Next episode", "Neto da minha tia", "E o nexo disso?", "A conexão caiu" })
+            ("Hainexa, abre o Word.", "abre o Word."), ("A Nexa continua.", "continua."), ("Anexa, em que parte você está?", "em que parte você está?"), ("A Nets para.", "para."),
+            ("Ah, Netsha, para.", "para."), ("Ranexa, pá.", "pá."), ("Hinex clica em salvar", "clica em salvar"), ("Erra Nexa", ""),
+            ("Carnexa continua", "continua"), ("Amorzador, Kai Nexa, abre a calculadora", "abre a calculadora"), ("Tá, Inexa, em que parte você está", "em que parte você está"),
+            ("Oi, Rainexa, faz esse curso", "faz esse curso"),
+            ("amor, já vou. Rainexa, abre a calculadora", "abre a calculadora"), ("tá bom então Rainexa abre a calculadora", "abre a calculadora"),
+        }) Check(Addressing.Find(heard, name, true) == rest, $"{heard} -> {Addressing.Find(heard, name, true)}");
+        Check(Addressing.LooselyNamed("Neto para.") == "para.", "a stop may be misheard more");
+    }
+
+    /// <summary>What a family says near an open microphone. None of it is for RaiNexa.</summary>
+    internal static readonly string[] TalkAtHome =
+    [
+        "Anexa esse arquivo no e-mail", "Nessa aula a gente viu", "Oi, tudo bem?", "O próximo passo é", "Next episode", "Neto da minha tia", "E o nexo disso?", "A conexão caiu",
+        "Vanessa, abre a porta", "Nessa, me liga mais tarde", "Neto, para com isso", "Nelson, abre o portão", "filho, abre a porta pra mim", "amor, fecha a janela",
+        "a Rainexa abre programas sozinha", "eu tava usando a Rainexa ontem", "instalei a Rainexa no computador", "a minha Rainexa faz curso", "você viu a Rainexa que eu fiz?",
+        "Rainexa é o nome do programa", "comprei uma mesa na feira", "não mexa nisso", "deixa anexo aí", "abre o YouTube aí pra mim", "para de gritar", "cancela a pizza",
+        "apaga tudo isso", "manda mensagem pra sua avó", "pode ir", "sim", "continua", "a professora anexa abre amanhã", "Professora Nexa abre amanhã", "A Rinex abre e programa sozinha", "o mais barato é esse", "faz a lição, menino", "para, para, para!",
+    ];
+
+    public static async Task TestTalkAtHomeDoesNothing()
+    {
+        foreach (var working in new[] { false, true })
         {
-            Check(SpokenName.After(text) is null, text);
+            var ear = new Ear();
+            if (working) await ear.Speak(true, "Rainexa, faz o curso inteiro");
+            var (started, said) = (ear.Talk.Started.Count, ear.Talk.Said.Count + ear.Said.Count);
+            foreach (var talk in TalkAtHome)
+            {
+                var words = talk.Split(' ');
+                await ear.Speak(true, [.. Enumerable.Range(1, words.Length).Select(n => string.Join(' ', words[..n]))]);
+                Check(ear.Ran.Count == 0 && ear.Talk.Started.Count == started && ear.Talk.Said.Count + ear.Said.Count == said, $"must be ignored (working: {working}): {talk}");
+            }
+
+            Check(working == ear.Talk.Conversation.Current is not null, "the work goes on");
+        }
+    }
+
+    public static async Task TestWordNotes()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "rainexa-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var file = Path.Combine(folder, WordNotes.FileName("faz o curso \"A/B: C?\" inteiro", new DateTime(2026, 1, 5, 8, 7, 0)));
+            Check(Path.GetFileName(file) == "Anotações 2026-01-05 08h07 faz o curso A B C inteiro.docx", file);
+            var notes = new WordNotes(file, "Anotações");
+            await notes.AddAsync("# Aula 1\n- **Prazo**: 5 dias\n- a & b < c \u0001 \ud83d\ude00");
+            await notes.AddAsync("| Pergunta | Resposta |\n|---|---|\n| 1 | B |\n\nFim com *calma*.");
+            Check(notes.SavedAs == file && Directory.GetFiles(folder).Length == 1, "one file, no leftovers");
+            if (OperatingSystem.IsWindows())
+            {
+                // Word keeps the file from being replaced while it is open.
+                using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) await notes.AddAsync("Com o Word aberto.");
+                Check(notes.SavedAs!.EndsWith("(2).docx", StringComparison.Ordinal) && Directory.GetFiles(folder).Length == 2, "a copy while it is open: " + notes.SavedAs);
+            }
+
+            using var zip = System.IO.Compression.ZipFile.OpenRead(file);
+            foreach (var entry in zip.Entries)
+            {
+                using var part = entry.Open();
+                var xml = System.Xml.Linq.XDocument.Load(part);
+                if (entry.FullName != "word/document.xml") continue;
+                Check(xml.Root!.Value.Contains("Prazo: 5 dias", StringComparison.Ordinal) && xml.Root.Value.Contains("a & b < c ", StringComparison.Ordinal) && xml.Root.Value.Contains("Fim com calma.", StringComparison.Ordinal), xml.Root.Value);
+                Check(xml.Descendants().Count(e => e.Name.LocalName == "tr") == 2 && xml.Descendants().Any(e => e.Name.LocalName == "pStyle" && e.FirstAttribute!.Value == "Heading1"), "table and heading");
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
         }
     }
 

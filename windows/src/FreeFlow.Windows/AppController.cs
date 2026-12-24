@@ -979,7 +979,7 @@ internal sealed partial class AppController : IDisposable
     /// </summary>
     private void StartPartials(int sessionId)
     {
-        if (!_settings.VoiceControlEnabled || !_settings.ThinkWhileSpeaking || !_settings.AgentModeChosen || !_talk.IsIdle) return;
+        if (!_settings.VoiceControlEnabled || !_settings.ThinkWhileSpeaking || !_talk.IsIdle) return;
         var cts = new CancellationTokenSource();
         _partialsCts?.Cancel();
         _partialsCts = cts;
@@ -1055,27 +1055,9 @@ internal sealed partial class AppController : IDisposable
         _isTranscribing = false; // The task runs on its own from here: the user can go on talking.
         _overlay.Dismiss();
         UpdateEscapeFlag();
-        if (!_settings.AgentModeChosen) ChooseAgentMode();
         var early = _early;
         _early = null;
         await _talk.HearAsync(command, early, ct: ct).ConfigureAwait(true);
-    }
-
-    /// <summary>Asked once, on the first command. Can be changed in Settings.</summary>
-    private void ChooseAgentMode()
-    {
-        _escapeHandledFlag = false;
-        var answer = MessageBox.Show(
-            "Ligar o modo automático total?\n\n"
-            + "SIM: a RaiNexa faz tudo sem perguntar. Isso inclui apagar arquivos, mandar mensagens, publicar e comprar. "
-            + "Se ela entender errado, ou se um site ou e-mail na tela a enganar, o estrago pode não ter volta.\n\n"
-            + "NÃO: ela trabalha sozinha, mas pergunta antes dessas ações.\n\n"
-            + "Nos dois modos, a tecla Esc ou “Rainexa, para” param tudo. Dá pra mudar nas configurações.",
-            "RaiNexa", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2, MessageBoxOptions.DefaultDesktopOnly);
-        _settings.AgentAutonomous = answer == DialogResult.Yes;
-        _settings.AgentModeChosen = true;
-        _store.SaveSettings(_settings);
-        UpdateEscapeFlag();
     }
 
     private async Task<AgentResult> RunJobAsync(AgentJob job, CancellationToken ct)
@@ -1095,13 +1077,14 @@ internal sealed partial class AppController : IDisposable
         LlmTransport transport = claude is not null ? claude.SendAsync : route.UsesTool ? CliLlm.Transport(route.Provider, route.Model) : LlmApiTransport.SendAsync;
         var options = new AgentOptions(settings.AgentAutonomous, settings.VoiceControlPowerShellAllowed, settings.AgentMaxSteps, route.Model, 120, route.ApiKey, route.BaseUrl, settings.AgentRules);
         var listener = new TranscriptionService(ResolvedTranscriptionApiKey, ResolvedTranscriptionBaseUrl, settings.TranscriptionModel, null, 180);
-        var desktop = new DesktopAgent(_capsule, _pointer, NotesFileFor(job), ConfirmStepAsync, (wav, token) => TranscribeFileAsync(wav, true, listener, "aula.wav", token), () => _hotkeys.HasPressedShortcutInputs);
-        _desktop = desktop;
+        var notes = NotesFor(job);
+        var desktop = new DesktopAgent(_capsule, _pointer, notes, ConfirmStepAsync, (wav, token) => TranscribeFileAsync(wav, true, listener, "aula.wav", token), () => _hotkeys.HasPressedShortcutInputs);
         SetStatus("Trabalhando...");
         try
         {
             var result = await new ScreenAgent(desktop, transport, options).RunAsync(job.Task, job.State, ct).ConfigureAwait(true);
             PlaySound(result.Completed ? AlertSound.Stop : AlertSound.Error);
+            if (result.Completed && notes.SavedAs is { } saved) OpenNotes(saved);
             return result;
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
@@ -1110,19 +1093,22 @@ internal sealed partial class AppController : IDisposable
         }
         finally
         {
-            if (_desktop == desktop) _desktop = null;
             FinishStatus(ct.IsCancellationRequested ? "Tarefa pausada" : "Tarefa encerrada");
             if (!_closing.IsCancellationRequested) WarmAgent();
         }
     }
 
-    private DesktopAgent? _desktop;
+    private readonly Dictionary<AgentJob, WordNotes> _notes = [];
 
-    private readonly Dictionary<AgentJob, string> _notesFiles = [];
+    /// <summary>One Word document per task, also after it was paused.</summary>
+    private WordNotes NotesFor(AgentJob job) => _notes.TryGetValue(job, out var notes) ? notes : _notes[job] = new WordNotes(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RaiNexa", WordNotes.FileName(job.Task.Current.Text, DateTime.Now)), "Anotações");
 
-    /// <summary>One notes file per task, also after it was paused.</summary>
-    private string NotesFileFor(AgentJob job) => _notesFiles.TryGetValue(job, out var file) ? file : _notesFiles[job] = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "RaiNexa", $"Anotacoes-{DateTime.Now:yyyy-MM-dd-HHmmss}.md");
+    private static void OpenNotes(string file)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException) { } // No program for it; the file is there anyway.
+    }
 
     // MARK: Routines
 
@@ -1141,7 +1127,7 @@ internal sealed partial class AppController : IDisposable
             var due = Routines.Due(Routines.Parse(_settings.Routines), _routineCheck, now);
             _routineCheck = now;
             if (due is null) return;
-            if (_settings.AgentModeChosen) _talk.Start(due.Task);
+            _talk.Start(due.Task);
         };
         _routineTimer.Start();
     }
@@ -1152,7 +1138,7 @@ internal sealed partial class AppController : IDisposable
         _escapeHandledFlag = false;
         using var confirm = new ConfirmActionsForm(action, why);
         _confirm = confirm;
-        Say(why.TrimEnd('.', ' ') + ". Posso?", true);
+        Say(why.TrimEnd('.', ' ') + ". Posso? Fala: Rainexa, pode.");
         confirm.Shown += (_, _) => WindowActivation.Activate(confirm.Handle);
         var ok = confirm.ShowDialog() == DialogResult.OK;
         _confirm = null;

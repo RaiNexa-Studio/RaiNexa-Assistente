@@ -22,7 +22,7 @@ public sealed class SpeechSegmenter
     private const int PauseFrames = 6;
     private const int FirstReportFrames = 12;
     private const int ReportEvery = 5;
-    private const int MaxFrames = 45 * 20;
+    private const int MaxFrames = 120 * 20;
     private const int MinVoicedFrames = 5;
     private const int HistoryFrames = 160;
     private const float QuietestThreshold = 0.008f;

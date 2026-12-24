@@ -32,7 +32,7 @@ public sealed class AppSettings
         ("th", "Thai"), ("id", "Indonesian"), ("ro", "Romanian"), ("hu", "Hungarian"), ("ca", "Catalan"),
     ];
 
-    public int SchemaVersion { get; set; } = 3;
+    public int SchemaVersion { get; set; } = 4;
     public bool HasCompletedSetup { get; set; }
     public string ApiBaseUrl { get; set; } = Services.ProviderUrls.DefaultBaseUrl;
     public string TranscriptionApiUrl { get; set; } = "";
@@ -60,6 +60,7 @@ public sealed class AppSettings
     public int AgentMaxSteps { get; set; }
     /// <summary>Empty = same as <see cref="AiProvider"/>; "api" = the API key's vision model.</summary>
     public string AgentProvider { get; set; } = "";
+    /// <summary>The user has decided whether it works without asking.</summary>
     public bool AgentModeChosen { get; set; }
     public string Routines { get; set; } = "";
     public bool ThinkWhileSpeaking { get; set; } = true;
@@ -144,7 +145,13 @@ public sealed class AppSettings
         {
             if (VoiceControlWakeWord == "rainexa, nexa, computador") VoiceControlWakeWord = "rainexa";
             SpeakReplies = false;
-            SchemaVersion = 3;
+        }
+
+        // Version 3 asked how to work on the first order; now the setup window does, before any work.
+        if (SchemaVersion < 4)
+        {
+            HasCompletedSetup = HasCompletedSetup && AgentModeChosen;
+            SchemaVersion = 4;
         }
 
         AiProvider = Services.AiProviders.Normalize(AiProvider);

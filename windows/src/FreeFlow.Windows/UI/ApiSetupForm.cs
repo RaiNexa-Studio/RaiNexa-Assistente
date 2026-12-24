@@ -14,6 +14,7 @@ internal sealed class ApiSetupForm : Form
     private readonly ComboBox _microphone;
     private readonly CheckBox _launchAtLogin;
     private readonly CheckBox _alwaysListening;
+    private readonly CheckBox _automatic;
     private readonly Button _save;
     private readonly Label _status;
 
@@ -31,7 +32,7 @@ internal sealed class ApiSetupForm : Form
 
         var grid = FormLayout.Grid();
         FormLayout.Header(grid, "Oi! Eu sou a Rainexa");
-        FormLayout.Note(grid, "Eu fico numa carinha no alto da tela. Chame \"Rainexa\" e fale o que você quer: eu olho a tela e vou fazendo, já enquanto você fala.");
+        FormLayout.Note(grid, "Eu fico numa carinha no alto da tela, sempre ouvindo. Só faço alguma coisa quando você fala o meu nome: \"Rainexa, faz esse curso pra mim\". Aí eu olho a tela e vou fazendo.");
         FormLayout.Note(grid, CliLlm.Locate(AiProviders.Claude) is not null
             ? "O Claude Code tá instalado neste PC. Vou usar a sua assinatura."
             : "Falta instalar o Claude Code e entrar na sua conta. O guia mostra como. Dá pra fazer isso depois de salvar aqui.");
@@ -53,7 +54,11 @@ internal sealed class ApiSetupForm : Form
         _launchAtLogin = FormLayout.Check(grid, "Abrir a RaiNexa quando o Windows iniciar", SafeStartupEnabled());
 
         _alwaysListening = FormLayout.Check(grid, "Microfone sempre ouvindo", settings.AlwaysListening,
-            "Pra você só precisar chamar. Clicando na carinha, abre a ligação, e aí nem o nome precisa.");
+            "É só falar \"Rainexa\" e o que você quer. Conversa sem o meu nome eu ignoro.");
+
+        FormLayout.Header(grid, "Trabalho");
+        _automatic = FormLayout.Check(grid, "Fazer tudo sozinha, sem pedir confirmação", settings.AgentAutonomous || !settings.AgentModeChosen,
+            "Inclui apagar arquivos, mandar mensagens, publicar e comprar, se a tarefa pedir. Se eu entender errado, ou se um site me enganar, pode não ter volta. Desmarcado, pergunto antes dessas. Pra parar: Esc ou \"Rainexa, para\".");
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 48, Padding = new Padding(8) };
         _save = new Button { Text = "Salvar e começar", AutoSize = true };
@@ -126,6 +131,8 @@ internal sealed class ApiSetupForm : Form
             settings.LocalVoice = _localVoice.Checked;
             settings.SelectedMicrophoneId = FormLayout.Selected(_microphone, "");
             settings.AlwaysListening = _alwaysListening.Checked;
+            settings.AgentAutonomous = _automatic.Checked;
+            settings.AgentModeChosen = true;
             settings.HasCompletedSetup = true;
             _controller.ApplySettings(settings, key, _controller.TranscriptionApiKey);
             try

@@ -10,7 +10,7 @@ namespace FreeFlow.Windows.Platform;
 internal sealed class DesktopAgent(
     Capsule capsule,
     Pointer pointer,
-    string notesFile,
+    WordNotes notes,
     Func<VoiceAction, string, Task<bool>> confirm,
     Func<byte[], CancellationToken, Task<string>> transcribe,
     Func<bool> shortcutHeld) : IAgentEnvironment
@@ -22,9 +22,6 @@ internal sealed class DesktopAgent(
     private double _scale = 1;
     private byte[] _seen = [];
     private Point _cursor = Cursor.Position;
-
-    /// <summary>A lesson or video is being transcribed, so what the microphone hears may come from the speakers.</summary>
-    public bool IsListeningToPc { get; private set; }
 
     [DllImport("user32.dll")]
     private static extern void mouse_event(uint flags, uint dx, uint dy, int data, UIntPtr extra);
@@ -103,8 +100,8 @@ internal sealed class DesktopAgent(
             case VoiceActionKind.Listen:
                 return await ListenAsync(int.Parse(action.Value, System.Globalization.CultureInfo.InvariantCulture), ct).ConfigureAwait(true);
             case VoiceActionKind.Note:
-                Directory.CreateDirectory(Path.GetDirectoryName(notesFile)!);
-                await File.AppendAllTextAsync(notesFile, action.Value.ReplaceLineEndings() + Environment.NewLine + Environment.NewLine, ct).ConfigureAwait(true);
+                try { await notes.AddAsync(action.Value, ct).ConfigureAwait(true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new ActionResult("the notes could not be saved: " + ex.Message); }
                 break;
             default:
                 try { ok = await ActionExecutor.RunOneAsync(action).ConfigureAwait(true); }
@@ -123,7 +120,7 @@ internal sealed class DesktopAgent(
     /// </summary>
     public static async Task<bool> RunInstantAsync(VoiceAction action)
     {
-        var hands = new DesktopAgent(null!, null!, "", null!, null!, null!);
+        var hands = new DesktopAgent(null!, null!, null!, null!, null!, null!);
         var window = ForegroundContext.Capture();
         hands._bounds = window is null ? Screen.PrimaryScreen!.Bounds : Screen.FromHandle(window.Window).Bounds;
         if (action.Kind == VoiceActionKind.Scroll)
@@ -215,7 +212,6 @@ internal sealed class DesktopAgent(
 
     private async Task<ActionResult> ListenAsync(int seconds, CancellationToken ct)
     {
-        IsListeningToPc = true;
         try
         {
             var wav = await LoopbackRecorder.RecordAsync(TimeSpan.FromSeconds(seconds), ct).ConfigureAwait(true);
@@ -228,10 +224,6 @@ internal sealed class DesktopAgent(
         {
             _cursor = Cursor.Position;
             return new ActionResult("could not listen: " + ex.Message);
-        }
-        finally
-        {
-            IsListeningToPc = false;
         }
     }
 
