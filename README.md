@@ -90,6 +90,7 @@ A prova final que dá o certificado fica com você. O resto está no [guia compl
 |---|---|
 | [Ramo `aplicativo`](https://github.com/leorochaa20111997-sketch/rainexa-voz-/tree/aplicativo) | O programa pronto, só na versão mais nova |
 | [COMO-USAR.md](COMO-USAR.md) | Guia completo |
+| [LICENSE](LICENSE) e [MARCA.md](MARCA.md) | Regras de uso do código, do nome e do logo |
 | `src/RaiNexa.Core` | A inteligência: entender a voz, falar com a IA, modo rápido, anotações |
 | `src/RaiNexa.Windows` | O programa: tela, mouse, teclado, microfone e janelas |
 | `tests` | Os testes |
@@ -102,6 +103,10 @@ Só pra quem programa. Precisa do [.NET 10 SDK](https://dotnet.microsoft.com/dow
     dotnet run --project tests/RaiNexa.Core.Tests
     dotnet publish src/RaiNexa.Windows -c Release -r win-x64 -o out
 
-## Créditos
-Licença MIT, em [LICENSE](LICENSE). Começou a partir do código aberto do FreeFlow, de Zach Latta. A licença pede pra manter o
+## Licença, marca e créditos
+**Código:** aberto, licença MIT, em [LICENSE](LICENSE).
+
+**Nome e logo:** não entram na licença. Se fizer a sua versão, use outro nome e outro logo. Veja [MARCA.md](MARCA.md).
+
+**Créditos:** começou a partir do código aberto do FreeFlow, de Zach Latta. A licença pede pra manter o
 aviso dele, e os créditos completos estão no fim do [guia](COMO-USAR.md#créditos).
