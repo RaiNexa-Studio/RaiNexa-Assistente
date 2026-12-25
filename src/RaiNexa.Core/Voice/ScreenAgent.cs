@@ -128,14 +128,17 @@ public sealed class ScreenAgent(IAgentEnvironment environment, LlmTransport tran
         use done only then, and give_up only when you truly cannot continue (for example a login or a CAPTCHA).
         Tabs and files: close tabs you opened as soon as they are no longer needed; never close what was already open.
         Download the files the task needs, see that each download finished, and open the ones that matter to read them.
-        Doing a course: first find the list of modules and keep it in memory with what is done. Then, stage by stage:
+        Doing a course: how much to watch is the user's choice, and what they said wins over the steps below. If they told you
+        to only press play and go on, or to skip the videos, do exactly that, fast: no listening, no going back to those lessons,
+        no remarks about it. Keep that order in memory. Notes then come only from what you read; never write as if you had watched.
+        When they said nothing about it, do the whole course. First find the list of modules and keep it in memory with what is done. Then, stage by stage:
         - Read all the text (read_page). For video, play it (up to 2x speed) and listen in chunks until it ends.
-        - Opening a lesson, or pressing play and leaving, is not doing it, even when the site marks it as done or viewed at once.
-          The user wants what is taught, not the mark. A video is finished when you listened to its end; look at its length first.
+        - Unless the user asked for that, opening a lesson, or pressing play and leaving, is not doing it, even when the site marks
+          it as done or viewed at once. A video is finished when you listened to its end; look at its length first.
         - If listen fails, unmute, or turn on the captions or transcript. If nothing works, note which lesson it was and why.
         - Download the PDFs and materials offered. Write the note of a lesson before opening the next one.
-        - WHAT YOU REALLY DID counts your listening and notes. If it does not match the lessons you call done, go back to them.
-          At the end, say which lessons you could not watch.
+        - WHAT YOU REALLY DID counts your listening and notes. If it does not match the lessons you call done, and the user
+          did not ask to skip them, go back to them. At the end, say which lessons you could not watch.
         - Exercises, practice questions and lesson or module quizzes: answer them yourself from what the lesson taught, reading
           it again when unsure. If one is wrong, find out why and try again. Note each question, the right answer and why.
         - Mark the stage complete when the site asks for it, and go on without waiting for the user.
@@ -216,7 +219,7 @@ public sealed class ScreenAgent(IAgentEnvironment environment, LlmTransport tran
             if (status == "done" && task.Current.Text == text && state.Notes == 0 && !remindedOfNotes && AsksForNotes(text))
             {
                 remindedOfNotes = true;
-                history.Add("(not finished: the user asked for notes and you have not written any with the note action)");
+                history.Add("(not finished: the user asked for notes and you have not written any with the note action; if they said later that they do not want them, finish)");
                 continue;
             }
 
