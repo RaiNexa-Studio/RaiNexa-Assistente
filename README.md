@@ -1,31 +1,87 @@
-# RaiNexa para Windows
+<p align="center"><img src="imagens/logo.png" width="420" alt="RaiNexa"></p>
 
-Você fala "Rainexa, faz tal coisa" e ela faz no seu computador, olhando a tela. Versão de teste, pra uso pessoal.
+# Rainexa
 
-## Baixar o programa
-O botão verde **Code > Download ZIP** baixa o código-fonte, que **não instala**. O programa pronto fica aqui:
+Você fala "Rainexa, faz tal coisa" e ela faz no seu computador Windows, olhando a tela. Fica ouvindo o tempo todo, mas só age
+quando ouve o nome dela. Versão de teste, pra uso pessoal.
 
-1. Entre na sua conta do GitHub e abra [esta página](https://github.com/leorochaa20111997-sketch/rainexa-voz-/actions/workflows/windows.yml?query=is%3Asuccess).
-2. Clique no primeiro item da lista.
-3. Role até **Artifacts** e clique em **RaiNexa-windows-x64**. O GitHub guarda cada versão por 14 dias.
+**Nesta página:** [Baixar](#1-baixar) · [Instalar](#2-instalar) · [Rodar](#3-rodar) · [Problemas](#problemas) ·
+[Atualizar ou remover](#atualizar-ou-remover) · **[Guia completo de uso](COMO-USAR.md)**
 
-## Instalar
-1. Clique com o botão direito no ZIP baixado e escolha **Extrair tudo**.
-2. Abra a pasta extraída e dê dois cliques no **RaiNexa.exe**.
-3. Se o Windows avisar que não conhece o arquivo: **Mais informações > Executar assim mesmo**. O aviso aparece porque o
-   programa não tem assinatura digital paga.
-4. Clique em **Salvar e começar** e espere a carinha no alto da tela terminar de baixar o ouvido (490 MB, uma vez só).
-5. Pra ela poder trabalhar, instale o Claude Code. Abra o **PowerShell** pelo menu Iniciar, cole uma linha por vez e entre
-   com a sua assinatura:
+## Precisa ter
+- Windows 10 ou 11 de 64 bits, microfone e internet
+- Uns 2 GB livres no disco
+- Assinatura do Claude (ou do ChatGPT). Não usa chave de API
+
+## 1. Baixar
+> O botão verde **Code > Download ZIP** baixa o código, que **não instala**. O programa pronto fica no caminho abaixo.
+
+1. Entre na sua conta do GitHub.
+2. Abra a **[lista de versões prontas](https://github.com/leorochaa20111997-sketch/rainexa-voz-/actions/workflows/windows.yml?query=is%3Asuccess)** e clique na primeira.
+3. Role até **Artifacts** e clique em **RaiNexa-windows-x64**.
+
+O GitHub guarda cada versão por 14 dias.
+
+## 2. Instalar
+**A Rainexa**
+1. Clique com o botão direito no ZIP e escolha **Extrair tudo**.
+2. Ponha o `RaiNexa.exe` numa pasta fixa, por exemplo `C:\RaiNexa`, e dê dois cliques nele. Não tem instalador, ele já abre.
+3. Se aparecer uma tela azul do Windows: **Mais informações > Executar assim mesmo**. Ela aparece porque o programa não tem
+   assinatura digital paga.
+4. Confira as opções e clique em **Salvar e começar**. A opção **Fazer tudo sozinha** inclui apagar, enviar e comprar sem
+   perguntar. Desmarque se não quiser.
+5. Espere a carinha no alto da tela terminar de baixar o ouvido (490 MB, uma vez só).
+
+<img src="imagens/instalacao.png" width="480" alt="Janela de instalação da Rainexa, com a carinha no alto da tela">
+
+**O Claude, que é a IA dela**
+1. No menu Iniciar, digite **PowerShell** e abra.
+2. Cole esta linha, aperte Enter e espere terminar:
 
        irm https://claude.ai/install.ps1 | iex
-       claude
 
-6. Feche a RaiNexa (clique na carinha > **Fechar a RaiNexa**), abra de novo e diga: "Rainexa, abre a calculadora".
+3. Feche o PowerShell, abra de novo, digite `claude`, aperte Enter e entre com a sua conta.
+4. Clique na carinha, escolha **Fechar a RaiNexa** e abra o programa de novo.
 
-O passo a passo completo, com ChatGPT, cursos e anotações no Word, está no [guia](windows/GUIA-PT.md).
+Pra usar o ChatGPT, veja [Suas assinaturas](COMO-USAR.md#7-suas-assinaturas-sem-api).
+
+## 3. Rodar
+Abra o `RaiNexa.exe`. Se você deixou marcado, ela abre sozinha com o Windows. Depois é só falar:
+
+| Você diz | Ela faz |
+|---|---|
+| "Rainexa, abre a calculadora" | Abre na hora |
+| "Rainexa, procura um vídeo de violão no YouTube" | Pesquisa |
+| "Rainexa, faça esse curso completo e vá anotando no Word" | Faz as aulas e os exercícios e monta o arquivo do Word |
+| "Rainexa, em que parte você tá?" | Responde sem parar o trabalho |
+| "Rainexa, para" | Para na hora. A tecla **Esc** também |
+| "Rainexa, continua" | Volta de onde parou |
+
+A prova final que dá o certificado fica com você. O resto está no [guia completo](COMO-USAR.md).
+
+## Problemas
+| O que acontece | O que fazer |
+|---|---|
+| Baixei e não tem `RaiNexa.exe` | Você baixou o código. Siga o item 1 |
+| Carinha cinza, olhos fechados | Microfone desligado. Windows: Configurações > Privacidade > Microfone, e libere para aplicativos |
+| Ela não reage | Veja se o download do ouvido terminou. Fale "Rainexa" com calma e repita |
+| Pede pra instalar o Claude Code | Faça a parte do Claude no item 2 e abra a Rainexa de novo |
+| Parou no meio | Veja se o site pediu login ou CAPTCHA, ou se o limite da assinatura acabou |
+
+## Atualizar ou remover
+- **Atualizar:** clique na carinha, **Fechar a RaiNexa**, e troque o `RaiNexa.exe` pelo novo. As configurações continuam.
+- **Remover:** no menu da carinha, desmarque **Abrir junto com o Windows** e feche. Apague a pasta do programa,
+  `%APPDATA%\RaiNexa` (configurações) e `%ProgramData%\RaiNexa` (o ouvido). As anotações ficam em `Documentos\RaiNexa`.
+
+## Pra montar a partir do código
+Só pra quem programa. Precisa do [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0):
+
+    dotnet run --project tests/RaiNexa.Core.Tests
+    dotnet publish src/RaiNexa.Windows -c Release -r win-x64 -o out
+
+`src/RaiNexa.Core` é a inteligência, `src/RaiNexa.Windows` é o programa e `tests` são os testes. A cada envio, o GitHub testa e
+monta tudo num Windows de verdade.
 
 ## Créditos
-Feito a partir do [FreeFlow](https://github.com/zachlatta/freeflow), de Zach Latta, e do porte pra Windows
-[blackenedstrang/freeflow](https://github.com/blackenedstrang/freeflow), licença MIT. O README original está em
-[README-FREEFLOW.md](README-FREEFLOW.md).
+Licença MIT, em [LICENSE](LICENSE). Começou a partir do código aberto do FreeFlow, de Zach Latta. A licença pede pra manter o
+aviso dele, e os créditos completos estão no fim do [guia](COMO-USAR.md#créditos).

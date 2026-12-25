@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RaiNexa.Core/RaiNexa.Core.csproj" />
+    <Project Path="src/RaiNexa.Windows/RaiNexa.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RaiNexa.Core.Tests/RaiNexa.Core.Tests.csproj" />
+    <Project Path="tests/RaiNexa.E2E/RaiNexa.E2E.csproj" />
+  </Folder>
+</Solution>

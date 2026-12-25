@@ -1,19 +1,17 @@
 name: Windows
 
-# Builds and tests the Windows port (windows/). Read-only: no secrets, no signing, no releases.
+# Builds and tests the program. Read-only: no secrets, no signing, no releases.
 on:
   pull_request:
     branches:
       - main
-    paths:
-      - "windows/**"
-      - ".github/workflows/windows.yml"
+    paths-ignore:
+      - "**.md"
   push:
     branches:
       - main
-    paths:
-      - "windows/**"
-      - ".github/workflows/windows.yml"
+    paths-ignore:
+      - "**.md"
   workflow_dispatch:
 
 permissions:
@@ -55,20 +53,20 @@ jobs:
         run: dotnet --version
 
       - name: Run tests
-        run: dotnet run --project windows/tests/FreeFlow.Core.Tests -c Release
+        run: dotnet run --project tests/RaiNexa.Core.Tests -c Release
 
       # Real speech recognition on real Windows, with a synthetic sentence.
       - name: Understand speech on this PC
         timeout-minutes: 10
         env:
           RAINEXA_VOICE_TEST: ${{ runner.temp }}\voz
-        run: dotnet run --project windows/tests/FreeFlow.Core.Tests -c Release -- TestRealEars
+        run: dotnet run --project tests/RaiNexa.Core.Tests -c Release -- TestRealEars
 
       - name: Publish win-x64
-        run: dotnet publish windows/src/FreeFlow.Windows -c Release -r win-x64 -o out/win-x64
+        run: dotnet publish src/RaiNexa.Windows -c Release -r win-x64 -o out/win-x64
 
       - name: Publish win-arm64
-        run: dotnet publish windows/src/FreeFlow.Windows -c Release -r win-arm64 -o out/win-arm64
+        run: dotnet publish src/RaiNexa.Windows -c Release -r win-arm64 -o out/win-arm64
 
       - name: Upload win-x64 build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -87,13 +85,13 @@ jobs:
           retention-days: 14
 
       # End-to-end: runs the published exe on the runner's desktop against a local fake provider
-      # with synthetic audio (FREEFLOW_E2E test mode). No network calls, no real user data.
+      # with synthetic audio (RAINEXA_E2E test mode). No network calls, no real user data.
       - name: Build end-to-end driver
-        run: dotnet build windows/tests/FreeFlow.E2E -c Release -o out/e2e
+        run: dotnet build tests/RaiNexa.E2E -c Release -o out/e2e
 
       - name: Run end-to-end test
         timeout-minutes: 10
-        run: out/e2e/FreeFlow.E2E.exe out/win-x64/RaiNexa.exe e2e-artifacts
+        run: out/e2e/RaiNexa.E2E.exe out/win-x64/RaiNexa.exe e2e-artifacts
 
       - name: Upload end-to-end screenshots
         if: always()

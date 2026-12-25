@@ -1,8 +1,5 @@
-build/
-.DS_Store
-*.swp
+**/bin/
+**/obj/
+/out/
 .env
-.build
-windows/**/bin/
-windows/**/obj/
-windows/artifacts/
+.DS_Store
