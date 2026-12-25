@@ -1,17 +1,18 @@
-# RaiNexa para Windows
+# Guia completo da Rainexa
+[Voltar pra página inicial](README.md) · Versão 0.6.0
 
 Você fala e ela faz. A Rainexa mora numa carinha no alto da tela e fica ouvindo o tempo todo. Só age quando você fala o
-nome dela: olha a tela, clica, digita, confere o resultado e vai até o fim. Versão de teste, pra uso pessoal.
+nome dela: olha a tela, clica, digita, confere o resultado e vai até o fim.
 
 ## 1. Instalar
-1. Extraia o ZIP e deixe o `RaiNexa.exe` numa pasta fixa, por exemplo `C:\RaiNexa`.
+1. [Baixe o `RaiNexa.exe`](https://github.com/leorochaa20111997-sketch/rainexa-voz-/raw/aplicativo/RaiNexa.exe) e deixe numa pasta fixa, por exemplo `C:\RaiNexa`.
 2. Abra o `RaiNexa.exe`. O Windows vai dizer que não conhece o arquivo, porque ele não tem assinatura digital paga:
    **Mais informações > Executar assim mesmo**.
 3. Em **Suas contas**, clique em **Entrar** (ou **Instalar e entrar**) no Claude ou no ChatGPT e autorize no navegador.
-4. Confira a opção **Fazer tudo sozinha, sem pedir confirmação** (veja o item 4) e clique em **Salvar e começar**. Na primeira vez ela baixa o "ouvido" (490 MB, ocupa uns 650 MB). A carinha mostra
-   o andamento. Se a internet cair, ela continua de onde parou.
+4. Confira a opção **Fazer tudo sozinha, sem pedir confirmação** (veja o item 4) e clique em **Salvar e começar**.
+5. Na primeira vez ela baixa o "ouvido" (490 MB, ocupa uns 650 MB). A carinha mostra o andamento. Se a internet cair, ela continua de onde parou.
 
-Não precisa mais de chave do Groq. O ouvido roda no seu PC e usa perto de 1 GB de memória.
+O ouvido roda no seu PC e usa perto de 1 GB de memória.
 
 ## 2. A carinha
 
