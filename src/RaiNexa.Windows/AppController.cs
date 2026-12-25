@@ -1080,15 +1080,18 @@ internal sealed partial class AppController : IDisposable
         var notes = NotesFor(job);
         var desktop = new DesktopAgent(_capsule, _pointer, notes, ConfirmStepAsync, (wav, token) => TranscribeFileAsync(wav, true, listener, "aula.wav", token), () => _hotkeys.HasPressedShortcutInputs);
         SetStatus("Trabalhando...");
+        Diary.Add($"=== Tarefa: {job.Task.Current.Text}");
         try
         {
             var result = await new ScreenAgent(desktop, transport, options).RunAsync(job.Task, job.State, ct).ConfigureAwait(true);
+            Diary.Add($"=== {(result.Completed ? "Terminei" : "Parei")}: {result.Message} (ouvi {job.State.ListenedSeconds} s, {job.State.Notes} anotações)");
             PlaySound(result.Completed ? AlertSound.Stop : AlertSound.Error);
             if (result.Completed && notes.SavedAs is { } saved) OpenNotes(saved);
             return result;
         }
         catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
         {
+            Diary.Add("=== Parei por erro: " + ex.Message);
             return new AgentResult(false, "Parei, deu problema: " + ex.Message, 0, 0);
         }
         finally

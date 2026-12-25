@@ -37,6 +37,8 @@ internal static class Program
             return 1;
         }
 
+        RaiNexa.Core.Voice.Diary.File = Path.Combine(directory, "diario.txt");
+
         // A WindowsFormsSynchronizationContext must exist before the controller captures it.
         using var bootstrap = new Control();
         _ = bootstrap.Handle;

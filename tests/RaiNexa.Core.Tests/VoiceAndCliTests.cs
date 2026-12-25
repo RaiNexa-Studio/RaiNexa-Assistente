@@ -590,6 +590,25 @@ internal static class VoiceAndCliTests
         talk.Drop(talk.Current!);
     }
 
+    public static async Task TestDiaryTellsWhatHappenedWithoutTypedText()
+    {
+        var folder = Directory.CreateTempSubdirectory("ff-test-").FullName;
+        Diary.File = Path.Combine(folder, "diario.txt");
+        try
+        {
+            await new ScreenAgent(new FakeDesktop(), Replies(
+                """{"say":"entrando","status":"continue","actions":[{"type":"type_text","value":"segredo123"},{"type":"listen","value":"90"}]}""",
+                """{"say":"pronto","status":"done","actions":[]}"""), Options(true)).RunAsync("entra no site", CancellationToken.None);
+            var text = File.ReadAllText(Diary.File);
+            Check(text.Contains("Ouvir o áudio por 90 s -> ok", StringComparison.Ordinal) && !text.Contains("segredo123", StringComparison.Ordinal), text);
+        }
+        finally
+        {
+            Diary.File = null;
+            Directory.Delete(folder, true);
+        }
+    }
+
     public static async Task TestNotesAskedAreWritten()
     {
         var desktop = new FakeDesktop();

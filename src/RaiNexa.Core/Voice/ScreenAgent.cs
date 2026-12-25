@@ -272,6 +272,7 @@ public sealed class ScreenAgent(IAgentEnvironment environment, LlmTransport tran
 
                 var described = action?.Describe() ?? "?";
                 history.Add($"{(described.Length > 200 ? described[..200] + "…" : described)} -> {result.Error ?? "ok"}");
+                Diary.Add($"{Diary.Describe(action)} -> {result.Error ?? "ok"}{(result.Observation is { } seen ? $" ({seen.Length} letras)" : "")}{(say.Length != 0 ? " | " + say : "")}");
                 failures = result.Error is null ? 0 : failures + 1;
                 if (failures >= MaxConsecutiveFailures) return (new AgentResult(false, "Parei, deu erro várias vezes seguidas: " + result.Error, turn, actions), null, false);
                 return (null, result.Observation, result.Error is null && result.Observation is null);

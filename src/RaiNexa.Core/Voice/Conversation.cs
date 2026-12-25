@@ -271,6 +271,7 @@ public sealed class Conversation(
             try { answer = await think(RouterPrompt, Situation(command), patience.Token).ConfigureAwait(true); }
             catch (Exception ex) when (ex is not OutOfMemoryException && !ct.IsCancellationRequested)
             {
+                Diary.Add("Ajudante rápido falhou: " + ex.Message);
                 WithoutRouter(command, done);
                 return;
             }

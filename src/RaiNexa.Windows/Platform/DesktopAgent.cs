@@ -214,10 +214,13 @@ internal sealed class DesktopAgent(
     {
         try
         {
+            using var sound = SpeakerSound.TurnOn();
+            if (sound is not null) Diary.Add("O som do PC estava mudo; liguei baixinho pra ouvir a aula.");
             var wav = await LoopbackRecorder.RecordAsync(TimeSpan.FromSeconds(seconds), ct).ConfigureAwait(true);
             _cursor = Cursor.Position; // Using the mouse while a lesson plays is fine.
             if (wav is null) return new ActionResult("no sound was playing; check that the video is running and not muted");
-            return new ActionResult(null, await transcribe(wav, ct).ConfigureAwait(true));
+            var words = await transcribe(wav, ct).ConfigureAwait(true);
+            return new ActionResult(null, words.Length != 0 ? words : "(there was sound, but no words in it)");
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidCastException or RaiNexa.Core.Services.TranscriptionException
                                        or RaiNexa.Core.Services.ProviderNetworkException or RaiNexa.Core.Services.ProviderTimeoutException)

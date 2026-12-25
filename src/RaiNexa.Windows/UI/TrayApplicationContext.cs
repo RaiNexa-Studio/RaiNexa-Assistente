@@ -39,6 +39,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(_pasteAgainItem);
         menu.Items.Add(_lastTranscriptItem);
         menu.Items.Add("Histórico", null, (_, _) => ShowSettings(SettingsForm.RunLogTab));
+        menu.Items.Add("Ver o que eu fiz", null, (_, _) => OpenDiary());
         menu.Items.Add("Ensinar a palavra copiada", null, (_, _) => AddClipboardWord());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_microphoneMenu);
@@ -118,6 +119,19 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             _tray.ShowBalloonTip(4000, "RaiNexa", "Não consegui mudar essa opção.", ToolTipIcon.Warning);
         }
+    }
+
+    private static void OpenDiary()
+    {
+        if (RaiNexa.Core.Voice.Diary.File is not { } file) return;
+        if (!File.Exists(file))
+        {
+            MessageBox.Show("Ainda não fiz nada pra contar.", "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception ex) { MessageBox.Show("Não consegui abrir: " + ex.Message, "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
 
     private void AddClipboardWord()

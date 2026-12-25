@@ -68,6 +68,8 @@ A prova final que dá o certificado fica com você. O resto está no [guia compl
 | Ela não reage | Veja se o download do ouvido terminou. Fale "Rainexa" com calma e repita |
 | Pede pra instalar o Claude Code | Faça a parte do Claude no item 2 e abra a Rainexa de novo |
 | Parou no meio | Veja se o site pediu login ou CAPTCHA, ou se o limite da assinatura acabou |
+| Fez algo estranho ou deu erro | Clique na carinha, **Ver o que eu fiz**. O diário mostra cada passo e o motivo do erro. Fica só no seu PC, sem o que ela digitou |
+| O som do PC tá mudo | Na hora de ouvir uma aula ela liga o som baixinho e depois deixa como estava |
 
 ## Atualizar ou remover
 - **Atualizar:** clique na carinha, **Fechar a RaiNexa**, e troque o `RaiNexa.exe` pelo novo. As configurações continuam.
