@@ -65,6 +65,7 @@ internal sealed class ApiSetupForm : Form
         var cancel = new Button { Text = "Cancelar", AutoSize = true, DialogResult = DialogResult.Cancel };
         _status = new Label { AutoSize = true, Margin = new Padding(3, 9, 12, 3) };
         buttons.Controls.AddRange([_save, cancel, _status]);
+        cancel.Click += (_, _) => Close();
         _save.Click += async (_, _) => await SaveAsync();
         Controls.Add(grid);
         Controls.Add(buttons);
@@ -144,7 +145,7 @@ internal sealed class ApiSetupForm : Form
                 // Non-fatal; the toggle is also in the tray menu.
             }
 
-            DialogResult = DialogResult.OK;
+            Close(); // Shown without blocking, so a DialogResult alone would leave it open.
         }
         catch (Exception ex) when (ex is TranscriptionException or HttpRequestException or UriFormatException or ProviderNetworkException or ProviderTimeoutException or TaskCanceledException)
         {
