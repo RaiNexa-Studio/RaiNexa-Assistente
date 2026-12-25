@@ -1,4 +1,5 @@
 using System.Reflection;
+using RaiNexa.Core.Services;
 using RaiNexa.Windows.Platform;
 
 namespace RaiNexa.Windows.UI;
@@ -10,6 +11,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly NotifyIcon _tray;
     private readonly ToolStripMenuItem _statusItem = new() { Enabled = false };
     private readonly ToolStripMenuItem _recordItem = new();
+    private readonly ToolStripMenuItem _limitsItem = new("Contas e limites…");
     private readonly ToolStripMenuItem _pasteAgainItem = new("Colar o último texto");
     private readonly ToolStripMenuItem _lastTranscriptItem = new() { Enabled = false };
     private readonly ToolStripMenuItem _microphoneMenu = new("Qual microfone");
@@ -45,6 +47,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(_microphoneMenu);
         _launchAtLoginItem.Click += (_, _) => ToggleLaunchAtLogin();
         menu.Items.Add(_launchAtLoginItem);
+        _limitsItem.Click += (_, _) => ShowSettings(0);
+        menu.Items.Add(_limitsItem);
         menu.Items.Add("Configurar do começo…", null, (_, _) => ShowSetup());
         menu.Items.Add("Configurações…", null, (_, _) => ShowSettings(0));
         menu.Items.Add(new ToolStripSeparator());
@@ -64,6 +68,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
         RefreshState();
         RefreshMenu();
         if (!_controller.Settings.HasCompletedSetup) ShowSetup();
+        else _ = AskForAccountAsync();
+    }
+
+    /// <summary>Opening without an account to work with, the first thing shown is where to sign in.</summary>
+    private async Task AskForAccountAsync()
+    {
+        if (TestMode.DataDirectory is not null || !AiProviders.HasSignIn(_controller.WorkerProvider)) return;
+        var account = await Task.Run(() => Accounts.RefreshAsync(_controller.WorkerProvider, askLimits: false, CancellationToken.None)).ConfigureAwait(true);
+        if (!account.SignedIn) ShowSettings(0);
     }
 
     private void RefreshState()
@@ -80,6 +93,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void RefreshMenu()
     {
         RefreshState();
+        var limits = Accounts.Of(_controller.WorkerProvider).Limits;
+        _limitsItem.Text = "Contas e limites…" + (limits.Count == 0 ? "" : " (" + string.Join(", ", limits.Select(l => l.Name.ToLowerInvariant() + " " + l.Percent)) + ")");
         var last = _controller.LastTranscript;
         _pasteAgainItem.Enabled = last.Length != 0;
         _lastTranscriptItem.Text = last.Length == 0 ? "Nada ditado ainda" : "“" + (last.Length > 60 ? last[..57] + "…" : last) + "”";

@@ -12,7 +12,7 @@ namespace RaiNexa.Windows.UI;
 /// <summary>Settings window: general options, shortcuts and Edit Mode, prompts, voice macros, run log. Port of SettingsView.</summary>
 internal sealed class SettingsForm : Form
 {
-    public const int RunLogTab = 5;
+    public const int RunLogTab = 6;
 
     private readonly AppController _controller;
     private readonly AppSettings _draft;
@@ -20,8 +20,7 @@ internal sealed class SettingsForm : Form
 
     // General
     private readonly TextBox _apiKey;
-    private readonly ComboBox _aiProvider;
-    private readonly TextBox _cliModel;
+    private readonly AccountsSection _accounts;
     private readonly CheckBox _voiceControl;
     private readonly TextBox _wakeWord;
     private readonly CheckBox _alwaysListening;
@@ -32,10 +31,11 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox _powerShell;
     private readonly CheckBox _autonomous;
     private readonly TextBox _geminiKey;
-    private readonly ComboBox _agentProvider;
+    private readonly ComboBox _otherUrl;
+    private readonly TextBox _otherKey;
+    private readonly TextBox _otherModel;
     private readonly CheckBox _thinkAhead;
     private readonly TextBox _routines;
-    private readonly TextBox _agentModel;
     private readonly NumericUpDown _maxSteps;
     private readonly ComboBox _transcriptionModel;
     private readonly ComboBox _postModel;
@@ -95,7 +95,7 @@ internal sealed class SettingsForm : Form
         _controller = controller;
         _draft = Clone(controller.Settings);
         var s = _draft;
-        Text = "RaiNexa Settings";
+        Text = "RaiNexa: configurações";
         Icon = TrayIcons.AppIcon;
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -105,22 +105,26 @@ internal sealed class SettingsForm : Form
 
         // ---- RaiNexa ----
         var agent = FormLayout.Grid();
-        FormLayout.Header(agent, "Inteligência artificial");
-        _aiProvider = FormLayout.Row(agent, "IA para texto e comandos", FormLayout.Choice(
-            [(AiProviders.Api, "Chave de API (aba General)"), (AiProviders.Claude, "Minha assinatura Claude (Claude Code)"), (AiProviders.Codex, "Minha assinatura ChatGPT (Codex)"), (AiProviders.Gemini, "Gemini (chave do Google AI Studio)")], s.AiProvider),
-            "Claude e ChatGPT exigem o programa oficial instalado e conectado neste PC. A voz vira texto aqui no PC.");
-        _geminiKey = FormLayout.Row(agent, "Chave do Gemini", new TextBox { UseSystemPasswordChar = true, Text = controller.GeminiApiKey },
-            "Gratuita em aistudio.google.com. O Google não permite usar o login do Gemini em outros programas.");
-        _cliModel = FormLayout.Row(agent, "Modelo da assinatura", new TextBox { Text = s.CliModel, PlaceholderText = "Padrão do programa (no Claude, haiku é o mais rápido)" });
+        // ---- Accounts ----
+        var accounts = FormLayout.Grid();
+        _accounts = new AccountsSection(accounts, controller);
+        FormLayout.Header(accounts, "Outras IAs");
+        _geminiKey = FormLayout.Row(accounts, "Chave do Gemini", new TextBox { UseSystemPasswordChar = true, Text = controller.GeminiApiKey },
+            "Gratuita em aistudio.google.com. O login da conta Google não dá: o Google proíbe usar o Gemini assim em outros programas e pode bloquear a conta.");
+
+        _otherUrl = FormLayout.Row(accounts, "Outra IA: endereço", FormLayout.EditableModel(s.OtherAiUrl, AiProviders.KnownAddresses),
+            "Serve qualquer serviço compatível com a API da OpenAI: OpenRouter, Mistral, ou uma IA no próprio PC (Ollama é o que termina em 11434, LM Studio em 1234).");
+        _otherKey = FormLayout.Row(accounts, "Outra IA: chave", new TextBox { UseSystemPasswordChar = true, Text = controller.OtherAiKey });
+        _otherModel = FormLayout.Row(accounts, "Outra IA: modelo", new TextBox { Text = s.OtherAiModel },
+            "O nome exato do modelo. Pra fazer o trabalho, ele precisa enxergar imagens.");
+
+        AddTab("Contas e limites", accounts);
 
         FormLayout.Header(agent, "Comandos de voz");
         _voiceControl = FormLayout.Check(agent, "Executar comandos falados no computador", s.VoiceControlEnabled,
             "Ela olha a tela e vai agindo passo a passo. Pra isso, imagens da tela inteira vão pra IA escolhida.");
         _autonomous = FormLayout.Check(agent, "Modo automático: não pedir confirmação para nada", s.AgentAutonomous,
             "O agente poderá apagar, enviar, publicar e comprar sem perguntar, inclusive se um site ou mensagem na tela o enganar. Muitas dessas ações não têm volta.");
-        _agentModel = FormLayout.Row(agent, "Modelo do agente", new TextBox { Text = s.AgentModel, PlaceholderText = "Padrão (no Claude: sonnet; haiku é mais rápido)" });
-        _agentProvider = FormLayout.Row(agent, "IA do agente", FormLayout.Choice(
-            [("", "A mesma do texto"), (AiProviders.Claude, "Claude"), (AiProviders.Codex, "ChatGPT (Codex)"), (AiProviders.Gemini, "Gemini"), (AiProviders.Api, "Chave de API (aba General)")], s.AgentProvider));
         _alwaysListening = FormLayout.Check(agent, "Microfone sempre ouvindo", s.AlwaysListening,
             "Ela ouve o tempo todo, mas só age quando você fala o nome: \"Rainexa, faz tal coisa\". O resto da conversa ela ignora.");
         _localVoice = FormLayout.Check(agent, "Entender a voz aqui no PC", s.LocalVoice,
@@ -190,7 +194,7 @@ internal sealed class SettingsForm : Form
         _transcriptionTimeout = FormLayout.Row(general, "Transcription", Seconds(s.TranscriptionTimeoutSeconds));
         _postTimeout = FormLayout.Row(general, "Cleanup", Seconds(s.PostProcessingTimeoutSeconds));
         _contextTimeout = FormLayout.Row(general, "Context", Seconds(s.ContextRequestTimeoutSeconds));
-        AddTab("General", general);
+        AddTab("Geral", general);
 
         // ---- Shortcuts ----
         var shortcuts = FormLayout.Grid();
@@ -223,14 +227,14 @@ internal sealed class SettingsForm : Form
             [(CommandModeStyle.Automatic, "Automatic — when text is selected"), (CommandModeStyle.Manual, "Manual — hold a modifier with the shortcut")], s.CommandModeStyle));
         _commandModifier = FormLayout.Row(shortcuts, "Modifier", FormLayout.Choice(Enum.GetValues<CommandModeManualModifier>().Select(m => (m, m.Title())), s.CommandModeManualModifier),
             "Selected text is read through Windows UI Automation; some apps don't expose it.");
-        AddTab("Shortcuts", shortcuts);
+        AddTab("Atalhos", shortcuts);
 
         // ---- Prompts ----
         var prompts = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(12) };
         _systemPrompt = PromptBox(prompts, "Cleanup system prompt (empty = default)", s.CustomSystemPrompt, Prompts.DefaultSystemPrompt);
         _contextPrompt = PromptBox(prompts, "Context prompt (empty = default)", s.CustomContextPrompt, Prompts.DefaultContextPrompt);
         _vocabulary = PromptBox(prompts, "Custom vocabulary (comma or newline separated)", s.CustomVocabulary, null);
-        AddTab("Prompts", prompts);
+        AddTab("Instruções", prompts);
 
         // ---- Voice macros ----
         var macroPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
@@ -252,7 +256,7 @@ internal sealed class SettingsForm : Form
             Height = 36,
             Text = "If a dictation matches a phrase exactly (ignoring case and punctuation), RaiNexa pastes the text instead — no AI processing.",
         });
-        AddTab("Voice Macros", macroPanel);
+        AddTab("Frases prontas", macroPanel);
 
         // ---- Run log ----
         var log = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 220 };
@@ -296,11 +300,11 @@ internal sealed class SettingsForm : Form
             Padding = new Padding(8, 8, 8, 0),
             Text = $"The last {AppController.MaxPipelineHistoryCount} runs, stored encrypted on this PC only. Includes audio for retry.",
         });
-        AddTab("Run Log", logPage);
+        AddTab("Histórico", logPage);
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 46, Padding = new Padding(8) };
-        var save = new Button { Text = "Save", AutoSize = true };
-        var cancel = new Button { Text = "Close", AutoSize = true };
+        var save = new Button { Text = "Salvar", AutoSize = true };
+        var cancel = new Button { Text = "Fechar", AutoSize = true };
         save.Click += (_, _) => Save();
         cancel.Click += (_, _) => Close();
         buttons.Controls.AddRange([save, cancel]);
@@ -370,11 +374,11 @@ internal sealed class SettingsForm : Form
         // Start from the live settings so changes made elsewhere while this window was open (tray
         // microphone/vocabulary, Setup URLs) are kept; fields below come from this form.
         var s = Clone(_controller.Settings);
-        s.AiProvider = FormLayout.Selected(_aiProvider, AiProviders.Api);
-        s.CliModel = _cliModel.Text.Trim();
+        _accounts.Save(s);
+        s.OtherAiUrl = _otherUrl.Text.Trim();
+        s.OtherAiModel = _otherModel.Text.Trim();
         if (_autonomous.Checked != s.AgentAutonomous) s.AgentModeChosen = true;
         s.AgentAutonomous = _autonomous.Checked;
-        s.AgentProvider = FormLayout.Selected(_agentProvider, "");
         s.ThinkWhileSpeaking = _thinkAhead.Checked;
         s.AlwaysListening = _alwaysListening.Checked;
         s.SpeakReplies = _speakReplies.Checked;
@@ -383,7 +387,7 @@ internal sealed class SettingsForm : Form
         s.AgentRules = Normalize(_rules.Text);
         s.Routines = Normalize(_routines.Text);
         _controller.SetGeminiApiKey(_geminiKey.Text.Trim());
-        s.AgentModel = _agentModel.Text.Trim();
+        _controller.SetOtherAiKey(_otherKey.Text.Trim());
         s.AgentMaxSteps = (int)_maxSteps.Value;
         s.VoiceControlEnabled = _voiceControl.Checked;
         s.VoiceControlWakeWord = _wakeWord.Text.Trim();
@@ -448,7 +452,7 @@ internal sealed class SettingsForm : Form
             if (command.Length == 0)
             {
                 MessageBox.Show(this, "Every voice macro needs a phrase.", "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                _tabs.SelectedIndex = 4;
+                _tabs.SelectedIndex = 5;
                 return;
             }
 
@@ -462,7 +466,7 @@ internal sealed class SettingsForm : Form
             if (ValidateShortcut(binding, role) is { } error)
             {
                 MessageBox.Show(this, error, "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                _tabs.SelectedIndex = 2;
+                _tabs.SelectedIndex = 3;
                 return;
             }
         }
@@ -471,7 +475,7 @@ internal sealed class SettingsForm : Form
             && ShortcutRules.ManualModifierCollisionMessage(s.CommandModeManualModifier, s.HoldShortcut, s.ToggleShortcut, s.CopyAgainShortcut) is { } collision)
         {
             MessageBox.Show(this, collision, "RaiNexa", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            _tabs.SelectedIndex = 2;
+            _tabs.SelectedIndex = 3;
             return;
         }
 

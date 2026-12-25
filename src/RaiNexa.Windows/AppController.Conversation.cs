@@ -53,8 +53,11 @@ internal sealed partial class AppController : IEarHost
             _store.SaveSettings(_settings);
             WarmAgent(renew: true);
         };
+        Accounts.Changed += OnAccountChanged;
         ApplyListening();
     }
+
+    private void OnAccountChanged(string provider) => _ui.Post(_ => { if (!_closing.IsCancellationRequested) TellLimits(provider); }, null);
 
     /// <summary>Opens or closes the microphone to match the settings.</summary>
     private void ApplyListening()
@@ -269,14 +272,14 @@ internal sealed partial class AppController : IEarHost
         if (_agentMind is not null || !_settings.VoiceControlEnabled || CliLlm.Locate(AiProviders.Claude) is not { } claude) return;
         var agent = AgentRoute();
         var router = RouteFor(_settings.AiProvider, _settings.CliModel, "haiku", _settings.PostProcessingModel);
-        var mind = agent.Provider == AiProviders.Claude ? new ClaudeSession(claude, agent.Model) : null;
+        var mind = agent.Provider == AiProviders.Claude ? new ClaudeSession(claude, agent.Model, effort: agent.Effort) : null;
         _agentMind = mind;
         var system = ScreenAgent.SystemPrompt(_settings.VoiceControlPowerShellAllowed, _settings.AgentRules);
         if (_routers.Any(r => r.Model != router.Model)) DropRouters();
         if (router.Provider == AiProviders.Claude && _routers.Count == 0)
         {
-            _routers.Push(new ClaudeSession(claude, router.Model, turnsPerProcess: 8));
-            _routers.Push(new ClaudeSession(claude, router.Model, turnsPerProcess: 8));
+            _routers.Push(new ClaudeSession(claude, router.Model, turnsPerProcess: 8, effort: router.Effort));
+            _routers.Push(new ClaudeSession(claude, router.Model, turnsPerProcess: 8, effort: router.Effort));
         }
 
         foreach (var session in _routers) session.Warm(Conversation.RouterSystem);
@@ -284,7 +287,31 @@ internal sealed partial class AppController : IEarHost
     }
 
     private AiRoute AgentRoute() =>
-        RouteFor(_settings.AgentProvider.Length != 0 ? _settings.AgentProvider : _settings.AiProvider, _settings.AgentModel, "sonnet", _settings.ContextModel, fallBack: false);
+        RouteFor(WorkerProvider, _settings.AgentModel, "sonnet", _settings.ContextModel, fallBack: false) with { Effort = _settings.AgentEffort };
+
+    /// <summary>The AI that looks at the screen and acts.</summary>
+    public string WorkerProvider => _settings.AgentProvider.Length != 0 ? _settings.AgentProvider : _settings.AiProvider;
+
+    /// <summary>Another account was signed in: the processes waiting still belong to the old one.</summary>
+    public void AccountChanged()
+    {
+        if (_closing.IsCancellationRequested) return;
+        DropRouters();
+        WarmAgent(renew: true);
+    }
+
+    private string _limitsTold = "";
+
+    /// <summary>Says once when most of a limit is gone, and once more near its end.</summary>
+    private void TellLimits(string provider)
+    {
+        if (provider != WorkerProvider) return;
+        if (Accounts.Of(provider).Limits.Where(l => l.Used >= 0.8).MaxBy(l => l.Used) is not { } limit) return;
+        var key = $"{provider}|{limit.Name}|{limit.Resets}|{(limit.Used >= 0.95 ? 95 : 80)}";
+        if (key == _limitsTold) return;
+        _limitsTold = key;
+        _capsule.Tell("Seu limite: " + limit);
+    }
 
     private void DropRouters()
     {
@@ -296,12 +323,12 @@ internal sealed partial class AppController : IEarHost
         var route = RouteFor(_settings.AiProvider, _settings.CliModel, "haiku", _settings.PostProcessingModel);
         if (route.Provider != AiProviders.Claude)
         {
-            LlmTransport other = route.UsesTool ? CliLlm.Transport(route.Provider, route.Model) : LlmApiTransport.SendAsync;
+            LlmTransport other = route.UsesTool ? CliLlm.Transport(route.Provider, route.Model, effort: route.Effort) : LlmApiTransport.SendAsync;
             return await ScreenAgent.CompleteAsync(other, route.BaseUrl, route.ApiKey, route.Model, system, user, ct).ConfigureAwait(true);
         }
 
         // A guess that is dropped halfway leaves its process unusable, so there is a second one ready.
-        if (!_routers.TryPop(out var session)) session = new ClaudeSession(CliLlm.Locate(AiProviders.Claude)!, route.Model, turnsPerProcess: 8);
+        if (!_routers.TryPop(out var session)) session = new ClaudeSession(CliLlm.Locate(AiProviders.Claude)!, route.Model, turnsPerProcess: 8, effort: route.Effort);
         try
         {
             return await ScreenAgent.CompleteAsync(session.SendAsync, route.BaseUrl, route.ApiKey, route.Model, system, user, ct).ConfigureAwait(true);
@@ -320,11 +347,13 @@ internal sealed partial class AppController : IEarHost
     private void CloseConversation()
     {
         _closing.Cancel();
+        Accounts.Changed -= OnAccountChanged;
         if (_talk?.Current is { } running) _talk.Drop(running);
         _ear?.Dispose();
         _ear = null;
         _speaker.Dispose();
         _agentMind?.Dispose();
+        RaiNexa.Core.Services.GrokAgent.CloseAll();
         DropRouters();
         _ears?.Dispose();
         _capsule.Dispose();

@@ -218,6 +218,151 @@ internal static class VoiceAndCliTests
         Check(talk.Started.Count == 2 && talk.Started[1] == early, "goes on with the finished task");
     }
 
+    public static async Task TestAnswerAfterTheTaskEnded()
+    {
+        var talk = new Talk();
+        await talk.Hear("faz o curso e anota no Word");
+        var course = talk.Started.Single();
+        course.State.Memory = "aulas 1 a 24";
+        course.State.LastStep = "Terminei. Falta o módulo 5, quer que eu faça?";
+        talk.Open[course].SetResult(new AgentResult(true, "Terminei. Falta o módulo 5, quer que eu faça?", 1, 1));
+        await Task.Delay(20);
+        Check(talk.Conversation.StartEarly("pois faça") is null, "an answer is not a new task");
+        await talk.Hear("Pois faça.");
+        Check(talk.Started.Count == 2 && talk.Started[1] == course && course.Task.Current.Text.Contains("Pois faça", StringComparison.Ordinal), "goes on with what was offered");
+        talk.Open[course].SetResult(new AgentResult(true, "Pronto.", 1, 1));
+        await Task.Delay(20);
+        await talk.Hear("salva uma cópia em PDF");
+        var next = talk.Started[^1];
+        Check(next != course && next.State.History.Any(h => h.Contains("aulas 1 a 24", StringComparison.Ordinal)), "a new task knows what came before");
+    }
+
+    public static async Task TestAccountsTellLimits()
+    {
+        var until = DateTimeOffset.UtcNow.AddHours(2).ToUnixTimeSeconds();
+        var heard = Accounts.HearLimits(JsonNode.Parse($$$$"""{"status":"allowed_warning","unifiedWindows":{"five_hour":{"utilization":0.92,"resetsAt":{{{{until}}}}},"seven_day":{"utilization":0.33,"resetsAt":{{{{until}}}}}}}""") as JsonObject);
+        var limits = Accounts.Of(AiProviders.Claude).Limits;
+        Check(heard is null && limits is [{ Percent: "92%", Name: "Sessão de 5 horas" }, { Percent: "33%" }], string.Join(" / ", limits));
+        if (OperatingSystem.IsWindows()) return;
+        var folder = Directory.CreateTempSubdirectory("ff-test-").FullName;
+        try
+        {
+            string Tool(string name, string script)
+            {
+                var file = Path.Combine(folder, name);
+                File.WriteAllText(file, "#!/bin/sh\n" + script);
+                File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                return file;
+            }
+
+            // Claude without anything left: the task must learn when to come back.
+            var claude = Tool("claude", $$$$"""
+                read -r l
+                echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":{{{{until}}}},"rateLimitType":"five_hour","utilization":1}}'
+                echo '{"type":"result","is_error":true,"result":"limit"}'
+                """);
+            using var session = new ClaudeSession(claude, "haiku", effort: "low");
+            try
+            {
+                await ScreenAgent.CompleteAsync(session.SendAsync, "https://x.y", "", "m", "s", "u", CancellationToken.None);
+                Check(false, "must not answer");
+            }
+            catch (PlanLimitException ex) { Check(ex.Until.ToUnixTimeSeconds() == until, ex.Message); }
+
+            var codex = Tool("codex", $$$$"""
+                read -r a; read -r b; read -r c; read -r d; read -r e
+                echo '{"id":0,"result":{}}'
+                echo '{"method":"account/updated","params":{}}'
+                echo '{"id":3,"result":{"data":[{"id":"gpt-a","displayName":"GPT A","inputModalities":["text","image"],"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"ultra"}]},{"id":"so-texto","displayName":"T","inputModalities":["text"],"supportedReasoningEfforts":[]}]}}'
+                echo '{"id":1,"result":{"account":{"type":"chatgpt","email":"a@b.c","planType":"plus"}}}'
+                echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":40,"windowDurationMins":300,"resetsAt":{{{{until}}}}},"secondary":{"usedPercent":7,"windowDurationMins":10080,"resetsAt":{{{{until}}}} } } } }'
+                sleep 30
+                """);
+            var account = await Accounts.RefreshAsync(AiProviders.Codex, false, CancellationToken.None, codex);
+            Check(account is { SignedIn: true, Plan: "plus", Limits: [{ Percent: "40%", Name: "Sessão de 5 horas" }, { Percent: "7%", Name: "Semana" }] }, "codex: " + account);
+            Check(Accounts.Models(AiProviders.Codex) is [{ Id: "gpt-a", Efforts: ["low"] }], "only models that see, only efforts offered");
+
+            var out1 = Tool("out", """echo '{"loggedIn": false, "authMethod": "none"}'; exit 1""");
+            Check(await Accounts.RefreshAsync(AiProviders.Claude, false, CancellationToken.None, out1) is { Installed: true, SignedIn: false, Limits.Count: 0 }, "signed out");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    public static async Task TestGrokAgent()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var folder = Directory.CreateTempSubdirectory("ff-test-").FullName;
+        try
+        {
+            // Speaks like "grok agent stdio": asks for permission in the middle, and answers only if it is refused.
+            var tool = Path.Combine(folder, "grok");
+            File.WriteAllText(tool, """
+                #!/usr/bin/env python3
+                import sys, json
+                def say(o): print(json.dumps(o), flush=True)
+                inside = signed = False
+                sessions = 0
+                for line in sys.stdin:
+                    m = json.loads(line); method = m.get("method"); i = m.get("id")
+                    if method == "initialize":
+                        say({"id": i, "result": {"_meta": {"defaultAuthMethodId": "saved", "modelState": {"availableModels": [{"modelId": "grok-x", "name": "Grok X", "_meta": {"reasoningEfforts": [{"id": "low"}, {"id": "minimal"}]}}]}}}})
+                    elif method == "authenticate": signed = m["params"]["methodId"] == "saved"; say({"id": i, "result": {}})
+                    elif method == "session/new":
+                        sessions += 1
+                        rules = m["params"]["_meta"]["systemPromptOverride"]
+                        say({"id": i, "result": {"sessionId": "s%d" % sessions}} if signed else {"id": i, "error": {"code": -32000, "message": "Authentication required"}})
+                    elif method == "session/prompt":
+                        asked, parts, sid = i, m["params"]["prompt"], m["params"]["sessionId"]
+                        say({"id": "p1", "method": "session/request_permission", "params": {}})
+                    elif i == "p1":
+                        refused = m["result"]["outcome"]["outcome"] == "cancelled"
+                        for t in [rules, " ", parts[0]["text"], " ", parts[1]["data"], " ", sid] if refused else ["no"]:
+                            say({"method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": t}}}})
+                        say({"method": "session/update", "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "HIDDEN"}}}})
+                        say({"id": asked, "result": {"stopReason": "end_turn"}})
+                """);
+            File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var account = await Accounts.RefreshAsync(AiProviders.Grok, false, CancellationToken.None, tool);
+            Check(account.SignedIn && Accounts.Models(AiProviders.Grok) is [{ Id: "grok-x", Efforts: ["low"] }], "account: " + account);
+            var send = CliLlm.Transport(AiProviders.Grok, "grok-x", tool, "low");
+            async Task<string> Ask()
+            {
+                var streamed = "";
+                await send(new LlmRequest
+                {
+                    Url = new Uri("https://x.y"),
+                    OnText = text => streamed += text,
+                    JsonBody = JsonNode.Parse("""{"messages":[{"role":"system","content":"RULES"},{"role":"user","content":[{"type":"text","text":"look"},{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,QUJD"}}]}]}""") as JsonObject,
+                }, CancellationToken.None);
+                return streamed;
+            }
+
+            var first = await Ask();
+            var second = await Ask();
+            Check(first == "RULES look QUJD s1" && second == "RULES look QUJD s2", $"{first} | {second}");
+        }
+        finally
+        {
+            GrokAgent.CloseAll();
+            Directory.Delete(folder, true);
+        }
+    }
+
+    public static void TestEffortAndSignIn()
+    {
+        var claude = CliLlm.Arguments(AiProviders.Claude, "claude-sonnet-5-5", "s", "o", ["x"], "low").ToList();
+        Check(claude[claude.IndexOf("--effort") + 1] == "low" && claude[claude.IndexOf("--model") + 1] == "claude-sonnet-5-5", "claude effort");
+        Check(CliLlm.Arguments(AiProviders.Codex, "gpt-a", "s", "o", null, "high").Contains("model_reasoning_effort=high"), "codex effort");
+        Check(!CliLlm.Arguments(AiProviders.Claude, "", "s", "o", null, "low & calc").Contains("--effort"), "unknown effort dropped");
+        var missing = Accounts.SignInScript(AiProviders.Claude, null);
+        Check(missing.Contains("https://claude.ai/install.ps1", StringComparison.Ordinal) && missing.Contains("auth login", StringComparison.Ordinal), missing);
+        var there = Accounts.SignInScript(AiProviders.Codex, @"C:\Users\D'Avila Rocha\codex.exe");
+        Check(!there.Contains("install.ps1", StringComparison.Ordinal) && there.Contains(@"& 'C:\Users\D''Avila Rocha\codex.exe' login", StringComparison.Ordinal), there);
+    }
+
     public static void TestSpeechSegmenter()
     {
         static byte[] Sound(double seconds, int amplitude)

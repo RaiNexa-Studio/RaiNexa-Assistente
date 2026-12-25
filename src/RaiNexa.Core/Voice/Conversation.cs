@@ -95,7 +95,7 @@ public sealed class Conversation(
     /// <param name="done">Orders from the same sentence that were already carried out.</param>
     public AgentJob? StartEarly(string text, IReadOnlyList<string>? done = null)
     {
-        if (!IsIdle || Quick(text) is not null) return null;
+        if (!IsIdle || Quick(text) is not null || GoesOn(text)) return null;
         var job = NewJob(new LiveTask(text, speaking: true), done);
         Start(job);
         return job;
@@ -134,12 +134,24 @@ public sealed class Conversation(
         _ahead = null;
     }
 
-    private static AgentJob NewJob(LiveTask task, IReadOnlyList<string>? done)
+    private AgentJob NewJob(LiveTask task, IReadOnlyList<string>? done)
     {
         var job = new AgentJob(task);
+        if (_last is not null)
+        {
+            // What the user says next is often about what was just done: "e agora salva em PDF".
+            job.State.History.Add($"(context: before this you worked on \"{_last.Task.Current.Text}\". Your last words to the user: \"{_last.State.LastStep}\". "
+                + $"What you remembered then: {_last.State.Memory} If the TASK answers or continues that, go on from there; otherwise leave it alone.)");
+        }
+
         if (done is { Count: > 0 }) job.State.History.Add("(the user said this first and it is already done: " + string.Join("; ", done) + ")");
         return job;
     }
+
+    private static readonly HashSet<string> GoOnWords = ["pois", "entao", "faz", "faca", "fazer", "faze", "pode", "isso", "esse", "essa", "sim", "ai", "vai", "manda", "quero", "claro", "ok", "ta", "bom", "o", "resto", "tudo", "termina", "termine", "terminar", "tambem", "ja", "por", "favor", "logo"];
+
+    /// <summary>"Pois faça", "pode fazer isso": an answer to what RaiNexa just said, with nothing of its own to do.</summary>
+    private bool GoesOn(string command) => _last is not null && _paused.Count == 0 && Plain(command) is { Length: > 0 } plain && plain.Split(' ').All(GoOnWords.Contains);
 
     internal static bool IsPause(string command) => Quick(command) == TalkKind.Pause;
 
@@ -195,7 +207,7 @@ public sealed class Conversation(
             if (IsIdle)
             {
                 // "Continua e faz o resto": back to the task that just ended, with everything it remembers.
-                if (_last is not null && ResumeWords.Contains(plain.Split(' ')[0]))
+                if (_last is not null && (GoesOn(command) || ResumeWords.Contains(plain.Split(' ')[0])))
                 {
                     _last.Task.Update(_last.Task.Current.Text + "\nThen the user said: " + command, speaking: false);
                     await ResumeAsync(_last).ConfigureAwait(true);

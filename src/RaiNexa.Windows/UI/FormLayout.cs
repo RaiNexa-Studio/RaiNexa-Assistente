@@ -44,7 +44,7 @@ internal static class FormLayout
         return box;
     }
 
-    public static void Note(TableLayoutPanel grid, string text)
+    public static Label Note(TableLayoutPanel grid, string text)
     {
         var row = grid.RowCount++;
         grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -58,6 +58,7 @@ internal static class FormLayout
         };
         grid.Controls.Add(label, 0, row);
         grid.SetColumnSpan(label, 2);
+        return label;
     }
 
     public static void Header(TableLayoutPanel grid, string text)

@@ -55,6 +55,12 @@ public sealed class AppSettings
     public string VoiceControlWakeWord { get; set; } = "rainexa";
     public bool VoiceControlPowerShellAllowed { get; set; }
     public string AgentModel { get; set; } = "";
+
+    public string OtherAiUrl { get; set; } = "";
+    public string OtherAiModel { get; set; } = "";
+
+    /// <summary>How long the agent thinks: empty = the model's own default. Low is fast and spends less of the plan.</summary>
+    public string AgentEffort { get; set; } = "low";
     public bool AgentAutonomous { get; set; }
     /// <summary>Zero means no limit.</summary>
     public int AgentMaxSteps { get; set; }
@@ -156,8 +162,11 @@ public sealed class AppSettings
 
         AiProvider = Services.AiProviders.Normalize(AiProvider);
         AgentModel = (AgentModel ?? "").Trim();
+        OtherAiUrl = (OtherAiUrl ?? "").Trim();
+        OtherAiModel = (OtherAiModel ?? "").Trim();
+        AgentEffort = Services.Accounts.NormalizeEffort(AgentEffort);
         AgentMaxSteps = Math.Max(AgentMaxSteps, 0);
-        AgentProvider = AgentProvider is Services.AiProviders.Api or Services.AiProviders.Claude or Services.AiProviders.Codex or Services.AiProviders.Gemini ? AgentProvider : "";
+        AgentProvider = AgentProvider is { Length: > 0 } ? Services.AiProviders.Normalize(AgentProvider) : "";
         Routines ??= "";
         AgentRules ??= "";
         CliModel = (CliModel ?? "").Trim();

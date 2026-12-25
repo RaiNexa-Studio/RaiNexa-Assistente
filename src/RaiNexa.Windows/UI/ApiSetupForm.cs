@@ -9,6 +9,7 @@ namespace RaiNexa.Windows.UI;
 internal sealed class ApiSetupForm : Form
 {
     private readonly AppController _controller;
+    private readonly AccountsSection _accounts;
     private readonly TextBox _apiKey;
     private readonly CheckBox _localVoice;
     private readonly ComboBox _microphone;
@@ -33,9 +34,7 @@ internal sealed class ApiSetupForm : Form
         var grid = FormLayout.Grid();
         FormLayout.Header(grid, "Oi! Eu sou a Rainexa");
         FormLayout.Note(grid, "Eu fico numa carinha no alto da tela, sempre ouvindo. Só faço alguma coisa quando você fala o meu nome: \"Rainexa, faz esse curso pra mim\". Aí eu olho a tela e vou fazendo.");
-        FormLayout.Note(grid, CliLlm.Locate(AiProviders.Claude) is not null
-            ? "O Claude Code tá instalado neste PC. Vou usar a sua assinatura."
-            : "Falta instalar o Claude Code e entrar na sua conta. O guia mostra como. Dá pra fazer isso depois de salvar aqui.");
+        _accounts = new AccountsSection(grid, controller);
 
         FormLayout.Header(grid, "Ouvido");
         _localVoice = FormLayout.Check(grid, "Entender a voz aqui no PC (recomendado)", settings.LocalVoice,
@@ -129,6 +128,7 @@ internal sealed class ApiSetupForm : Form
                 key = validated.ApiKey;
             }
 
+            _accounts.Save(settings);
             settings.LocalVoice = _localVoice.Checked;
             settings.SelectedMicrophoneId = FormLayout.Selected(_microphone, "");
             settings.AlwaysListening = _alwaysListening.Checked;

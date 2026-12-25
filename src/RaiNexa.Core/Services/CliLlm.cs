@@ -17,7 +17,30 @@ public static class AiProviders
     public const string GeminiBaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
     public const string GeminiDefaultModel = "gemini-flash-latest";
 
-    public static string Normalize(string? value) => value is Claude or Codex or Gemini ? value : Api;
+    public const string Grok = "grok";
+
+    /// <summary>Any service that speaks the OpenAI chat format, on the internet or on this PC: address, key and model given by the user.</summary>
+    public const string Other = "other";
+    public static readonly IReadOnlyList<string> KnownAddresses =
+        ["https://openrouter.ai/api/v1", "https://api.mistral.ai/v1", "http://localhost:11434/v1", "http://localhost:1234/v1"];
+
+    /// <summary>Those used through the company's own program and the user's plan.</summary>
+    public static readonly IReadOnlyList<string> WithSignIn = [Claude, Codex, Grok];
+
+    public static bool HasSignIn(string provider) => WithSignIn.Contains(provider);
+
+    /// <summary>The name the user knows.</summary>
+    public static string Name(string provider) => provider switch
+    {
+        Codex => "ChatGPT",
+        Grok => "Grok",
+        Gemini => "Gemini",
+        Api => "Groq",
+        Other => "Outra IA",
+        _ => "Claude",
+    };
+
+    public static string Normalize(string? value) => value is Claude or Codex or Grok or Gemini or Other ? value : Api;
 }
 
 /// <summary>
@@ -31,16 +54,24 @@ public static class CliLlm
 
     public const double MinimumTimeoutSeconds = 60;
 
-    public static LlmTransport Transport(string provider, string model, string? executablePath = null) =>
-        (request, ct) => SendAsync(provider, model, executablePath ?? Locate(provider), request, ct);
+    public static LlmTransport Transport(string provider, string model, string? executablePath = null, string effort = "") =>
+        provider == AiProviders.Grok
+            ? (executablePath ?? Locate(provider)) is { } grok ? GrokAgent.Transport(grok, model, effort) : (_, _) => Task.FromResult(Error(500, "O Grok não está instalado."))
+            : (request, ct) => SendAsync(provider, model, effort, executablePath ?? Locate(provider), request, ct);
+
+    internal static bool IsSafeModel(string model) => SafeModel.IsMatch(model);
 
     /// <summary>Finds claude / codex on PATH and in the usual Windows install folders.</summary>
     public static string? Locate(string provider)
     {
-        var name = provider == AiProviders.Codex ? "codex" : "claude";
+        var name = provider switch { AiProviders.Codex => "codex", AiProviders.Grok => "grok", _ => "claude" };
         var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).ToList();
         folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"));
         folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm"));
+        folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "OpenAI", "Codex", "bin"));
+        folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".grok", "bin"));
+        // Installed while RaiNexa was open: this process still has the old PATH.
+        if (OperatingSystem.IsWindows()) folders.AddRange((Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User) ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
         string[] extensions = OperatingSystem.IsWindows() ? [".exe", ".cmd"] : [""];
         foreach (var folder in folders)
         {
@@ -127,9 +158,10 @@ public static class CliLlm
     }
 
     /// <summary>Arguments that turn each tool into a plain text model: no tools, no user plugins or hooks.</summary>
-    public static IReadOnlyList<string> Arguments(string provider, string model, string systemPromptFile, string outputFile, IReadOnlyList<string>? imageFiles = null)
+    public static IReadOnlyList<string> Arguments(string provider, string model, string systemPromptFile, string outputFile, IReadOnlyList<string>? imageFiles = null, string effort = "")
     {
         var args = new List<string>();
+        effort = Accounts.NormalizeEffort(effort);
         if (provider == AiProviders.Codex)
         {
             args.AddRange(["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
@@ -140,6 +172,7 @@ public static class CliLlm
             }
 
             if (SafeModel.IsMatch(model)) args.AddRange(["--model", model]);
+            if (effort.Length != 0) args.AddRange(["-c", "model_reasoning_effort=" + effort]);
             foreach (var image in imageFiles ?? []) args.AddRange(["--image", image]);
             args.AddRange(["--output-last-message", outputFile, "-"]);
         }
@@ -148,6 +181,7 @@ public static class CliLlm
             args.AddRange(["-p", "--output-format", "text", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
                 "--disable-slash-commands", "--no-session-persistence", "--system-prompt-file", systemPromptFile]);
             if (SafeModel.IsMatch(model)) args.AddRange(["--model", model]);
+            if (effort.Length != 0) args.AddRange(["--effort", effort]);
             if (imageFiles is { Count: > 0 })
             {
                 args[args.IndexOf("text")] = "stream-json";
@@ -158,7 +192,7 @@ public static class CliLlm
         return args;
     }
 
-    private static async Task<LlmResponse> SendAsync(string provider, string model, string? executable, LlmRequest request, CancellationToken ct)
+    private static async Task<LlmResponse> SendAsync(string provider, string model, string effort, string? executable, LlmRequest request, CancellationToken ct)
     {
         var toolName = provider == AiProviders.Codex ? "Codex" : "Claude Code";
         if (executable is null) return Error(500, $"{toolName} was not found. Install it and sign in, then try again.");
@@ -186,7 +220,7 @@ public static class CliLlm
 
             var claudeImages = provider != AiProviders.Codex && images.Count > 0;
             if (claudeImages) input = ClaudeStreamInput(user, images);
-            var (exitCode, output, error) = await RunAsync(executable, Arguments(provider, model, systemFile, outputFile, imageFiles), work, input, ct).ConfigureAwait(false);
+            var (exitCode, output, error) = await RunAsync(executable, Arguments(provider, model, systemFile, outputFile, imageFiles, effort), work, input, ct).ConfigureAwait(false);
             if (exitCode != 0)
             {
                 var detail = (error.Trim().Length != 0 ? error : output).Trim();
@@ -217,6 +251,9 @@ public static class CliLlm
     internal static LlmResponse Error(int status, string message) =>
         new(status, Encoding.UTF8.GetBytes(new JsonObject { ["error"] = new JsonObject { ["message"] = message } }.ToJsonString()));
 
+    internal static LlmResponse LimitReached(string message, DateTimeOffset until) =>
+        new(429, Encoding.UTF8.GetBytes(new JsonObject { ["error"] = new JsonObject { ["message"] = message, ["resets_at"] = until.ToUnixTimeSeconds() } }.ToJsonString()));
+
     internal static ProcessStartInfo StartInfo(string executable, IReadOnlyList<string> arguments, string workingDirectory)
     {
         var utf8 = new UTF8Encoding(false);
@@ -245,7 +282,7 @@ public static class CliLlm
         }
 
         // Use the signed-in subscription, not an API key that happens to be in the environment.
-        foreach (var variable in new[] { "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY" }) start.Environment.Remove(variable);
+        foreach (var variable in new[] { "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "XAI_API_KEY" }) start.Environment.Remove(variable);
         return start;
     }
 

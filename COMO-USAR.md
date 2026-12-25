@@ -5,14 +5,9 @@ nome dela: olha a tela, clica, digita, confere o resultado e vai até o fim. Ver
 
 ## 1. Instalar
 1. Extraia o ZIP e deixe o `RaiNexa.exe` numa pasta fixa, por exemplo `C:\RaiNexa`.
-2. Instale o Claude Code, que é a IA dela. Abra o **PowerShell** e rode:
-
-       irm https://claude.ai/install.ps1 | iex
-       claude
-
-   Entre com a sua assinatura e feche a janela.
-3. Abra o `RaiNexa.exe`. O Windows vai dizer que não conhece o arquivo, porque ele não tem assinatura digital paga:
+2. Abra o `RaiNexa.exe`. O Windows vai dizer que não conhece o arquivo, porque ele não tem assinatura digital paga:
    **Mais informações > Executar assim mesmo**.
+3. Em **Suas contas**, clique em **Entrar** (ou **Instalar e entrar**) no Claude ou no ChatGPT e autorize no navegador.
 4. Confira a opção **Fazer tudo sozinha, sem pedir confirmação** (veja o item 4) e clique em **Salvar e começar**. Na primeira vez ela baixa o "ouvido" (490 MB, ocupa uns 650 MB). A carinha mostra
    o andamento. Se a internet cair, ela continua de onde parou.
 
@@ -83,23 +78,32 @@ Configurações > RaiNexa > Rotinas, uma por linha:
 
 O computador precisa estar ligado e com a RaiNexa aberta.
 
-## 7. Suas assinaturas (sem API)
-A Rainexa usa as contas que você já paga. O login é feito no programa oficial de cada empresa, e ela não vê a sua senha.
-- **Claude:** já vem escolhido. É o passo 2 da instalação.
-- **ChatGPT (Plus/Pro):** instale o Node.js (https://nodejs.org), abra o PowerShell e rode:
+## 7. Contas, modelos e limites
+Clique na carinha e abra **Contas e limites**. A Rainexa usa as contas que você já paga, sem chave de API. Ela acha sozinha
+os programas oficiais do Claude, do ChatGPT e do Grok neste PC. Se faltar um, **Instalar e entrar** baixa do site da empresa
+e abre o login no navegador. Quem cuida do login é o programa oficial, e ela não vê a sua senha.
 
-      npm install -g @openai/codex
-      codex login
+**Quem faz o trabalho** olha a tela e clica. É quem gasta quase todo o limite. Dá pra escolher a conta, o modelo e o esforço.
+A lista mostra todos os modelos que a sua conta tem.
 
-  Depois, em Configurações > RaiNexa, troque a **IA do agente** pra ChatGPT (Codex).
+| Se você quer | Escolha |
+|---|---|
+| Gastar o mínimo | Haiku, esforço Baixo |
+| Equilíbrio (já vem assim) | Sonnet, esforço Baixo |
+| Capricho numa tarefa difícil | Opus ou Fable. O limite vai embora bem mais rápido |
 
-Ela usa uma conta por vez. Se o limite de uma acabar, troque pela outra ali mesmo.
+**Quem entende o que você fala** só separa os pedidos. Pode deixar no Haiku.
 
-**Gemini** é a exceção: só funciona com chave (grátis em https://aistudio.google.com/apikey), porque o Google proíbe usar o
-login dele em outros programas. Não precisa dele pra nada.
+**Limites:** a tela mostra quanto já foi da sessão de 5 horas e da semana, e quando renova. Ela avisa em 80% e em 95%. Se
+acabar no meio de uma tarefa, ela espera renovar e continua sozinha, ou você troca de conta ali mesmo. O limite é da conta
+toda: conversar no Claude ou usar o Claude Code em outro lugar gasta do mesmo.
 
-O Claude é o mais rápido aqui: só com ele a Rainexa age enquanto a resposta ainda tá sendo escrita. Cada tarefa gasta o
-limite da sua assinatura, e tarefas longas gastam bastante. Confira os termos de cada serviço.
+- **Grok:** ainda não foi testado com uma conta de verdade, e ele não informa o limite pra outros programas.
+- **Gemini:** só com chave (grátis em https://aistudio.google.com/apikey). O Google proíbe usar o login dele em outros programas.
+- **Outra IA:** OpenRouter, Mistral ou uma IA no próprio PC (Ollama, LM Studio). Preencha endereço, chave e modelo em **Outras IAs**.
+  Pra fazer o trabalho, o modelo precisa enxergar imagens.
+
+O login é pra uso pessoal, com a sua própria conta. Não use pra oferecer o serviço a outras pessoas.
 
 ## 8. Privacidade
 - O som do microfone e o das aulas viram texto no seu PC. O áudio só sai dele se você colocar uma chave do Groq (no ditado)

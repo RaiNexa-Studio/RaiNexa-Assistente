@@ -99,7 +99,7 @@ public sealed class ScreenAgent(IAgentEnvironment environment, LlmTransport tran
         Reply with JSON only, no code fences:
         {"say":"<what you are doing, very short, in the user's language>","status":"continue|done|give_up","actions":[{"type":"...","value":"...","risky":false}],"memory":"<progress so far>"}
         Keep that order: each action is carried out the moment you finish writing it, while you write the next.
-        When status is done or give_up, leave actions empty and put the outcome in say.
+        When status is done or give_up, leave actions empty and put the outcome in say, in at most two short sentences.
         Send several actions in one turn (up to {{{MaxActionsPerTurn}}}) whenever you can predict the result of each; speed matters.
         Stop the list at the first action whose result you need to see.
         Actions:
@@ -336,7 +336,9 @@ public sealed class ScreenAgent(IAgentEnvironment environment, LlmTransport tran
         catch (JsonException) { }
         if (response.StatusCode != 200)
         {
-            throw new VoicePlanException(LlmApiTransport.StringValue((json as JsonObject)?["error"]?["message"]) ?? $"A IA respondeu com erro {response.StatusCode}.");
+            var error = (json as JsonObject)?["error"];
+            if (error?["resets_at"] is JsonValue at && at.TryGetValue<long>(out var until)) throw new PlanLimitException(LlmApiTransport.StringValue(error["message"]) ?? "", DateTimeOffset.FromUnixTimeSeconds(until));
+            throw new VoicePlanException(LlmApiTransport.StringValue(error?["message"]) ?? $"A IA respondeu com erro {response.StatusCode}.");
         }
 
         return json is JsonObject o && o["choices"] is JsonArray { Count: > 0 } choices ? LlmApiTransport.StringValue(choices[0]?["message"]?["content"]) ?? "" : "";

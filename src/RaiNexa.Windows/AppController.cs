@@ -90,6 +90,7 @@ internal sealed partial class AppController : IDisposable
         _apiKey = store.GetSecret(SecretKeys.ApiKey);
         _transcriptionApiKey = store.GetSecret(SecretKeys.TranscriptionApiKey);
         GeminiApiKey = store.GetSecret(SecretKeys.GeminiApiKey);
+        OtherAiKey = store.GetSecret(SecretKeys.OtherAiKey);
         _history = new PipelineHistoryStore(store.DirectoryPath, new DpapiProtector());
         _cooldowns = new LlmCooldownManager(store);
         _hotkeys = new HotkeyManager(SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext());
@@ -948,12 +949,12 @@ internal sealed partial class AppController : IDisposable
             _settings.InstructionExecutionGuardEnabled,
             // The command line tools start a process per request, so they get at least a minute.
             Math.Max(route.UsesTool ? CliLlm.MinimumTimeoutSeconds : 0, AppSettings.EffectiveTimeout(_settings.PostProcessingTimeoutSeconds)),
-            route.UsesTool ? CliLlm.Transport(route.Provider, route.Model) : null);
+            route.UsesTool ? CliLlm.Transport(route.Provider, route.Model, effort: route.Effort) : null);
     }
 
-    private sealed record AiRoute(string Provider, string ApiKey, string BaseUrl, string Model, bool Available)
+    private sealed record AiRoute(string Provider, string ApiKey, string BaseUrl, string Model, bool Available, string Effort = "low")
     {
-        public bool UsesTool => Provider is AiProviders.Claude or AiProviders.Codex;
+        public bool UsesTool => AiProviders.HasSignIn(Provider);
     }
 
     /// <summary>Where a request goes. For dictation, a missing tool or key falls back to the main API key so it keeps working.</summary>
@@ -962,8 +963,10 @@ internal sealed partial class AppController : IDisposable
         var route = provider switch
         {
             AiProviders.Claude => new AiRoute(provider, "", ProviderUrls.DefaultBaseUrl, model.Length != 0 ? model : claudeDefault, CliLlm.Locate(provider) is not null),
-            AiProviders.Codex => new AiRoute(provider, "", ProviderUrls.DefaultBaseUrl, model, CliLlm.Locate(provider) is not null),
+            AiProviders.Codex or AiProviders.Grok => new AiRoute(provider, "", ProviderUrls.DefaultBaseUrl, model, CliLlm.Locate(provider) is not null),
             AiProviders.Gemini => new AiRoute(provider, GeminiApiKey, AiProviders.GeminiBaseUrl, model.Length != 0 ? model : AiProviders.GeminiDefaultModel, GeminiApiKey.Length != 0),
+            // One that runs on this PC wants no key, but the header still needs something in it.
+            AiProviders.Other => new AiRoute(provider, OtherAiKey.Length != 0 ? OtherAiKey : "none", _settings.OtherAiUrl, _settings.OtherAiModel, Uri.TryCreate(_settings.OtherAiUrl, UriKind.Absolute, out var other) && (other.Scheme is "http" or "https") && _settings.OtherAiModel.Length != 0),
             _ => new AiRoute(AiProviders.Api, _apiKey, _settings.ApiBaseUrl, apiModel, true),
         };
         return route.Available || !fallBack ? route : new AiRoute(AiProviders.Api, _apiKey, _settings.ApiBaseUrl, apiModel, true);
@@ -1060,21 +1063,44 @@ internal sealed partial class AppController : IDisposable
         await _talk.HearAsync(command, early, ct: ct).ConfigureAwait(true);
     }
 
+    /// <summary>Works on a task to its end. When the plan runs out it waits and goes on by itself.</summary>
     private async Task<AgentResult> RunJobAsync(AgentJob job, CancellationToken ct)
     {
+        while (true)
+        {
+            var route = AgentRoute();
+            try { return await RunJobOnceAsync(job, route, ct).ConfigureAwait(true); }
+            catch (PlanLimitException ex)
+            {
+                Diary.Add("=== " + ex.Message);
+                Say(ex.Message + " Volto sozinha nessa hora. Se quiser, troque a IA em Contas e limites.");
+                var until = ex.Until.AddMinutes(1);
+                while (DateTimeOffset.Now < until && AgentRoute() == route)
+                {
+                    _capsule.Step("Esperando o limite renovar, " + UsageLimit.Hour(until));
+                    await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(true);
+                }
+
+                job.State.History.Add("(you were stopped for a while and other things may have happened on the PC; look at the screen and go on)");
+            }
+        }
+    }
+
+    private async Task<AgentResult> RunJobOnceAsync(AgentJob job, AiRoute route, CancellationToken ct)
+    {
         var settings = _settings;
-        var route = AgentRoute();
         if (!route.Available)
         {
-            return new AgentResult(false, route.Provider == AiProviders.Gemini
+            return new AgentResult(false, route.Provider == AiProviders.Other ? "Falta o endereço e o modelo da outra IA. Clique na carinha e abra Contas e limites."
+                : route.Provider == AiProviders.Gemini
                 ? "Falta a chave do Google AI Studio nas configurações pra usar o Gemini."
-                : "Instale o " + (route.Provider == AiProviders.Codex ? "Codex" : "Claude Code") + " e entre na sua conta pra eu poder trabalhar.", 0, 0);
+                : "Falta entrar na sua conta do " + AiProviders.Name(route.Provider) + ". Clique na carinha e abra Contas e limites.", 0, 0);
         }
 
         // Each task takes the process that is waiting and leaves a fresh one for the next.
-        using var claude = route.Provider != AiProviders.Claude ? null : _agentMind is { } waiting && waiting.Model == route.Model ? waiting : new ClaudeSession(CliLlm.Locate(AiProviders.Claude)!, route.Model);
+        using var claude = route.Provider != AiProviders.Claude ? null : _agentMind is { } waiting && waiting.Model == route.Model && waiting.Effort == route.Effort ? waiting : new ClaudeSession(CliLlm.Locate(AiProviders.Claude)!, route.Model, effort: route.Effort);
         if (claude == _agentMind) _agentMind = null;
-        LlmTransport transport = claude is not null ? claude.SendAsync : route.UsesTool ? CliLlm.Transport(route.Provider, route.Model) : LlmApiTransport.SendAsync;
+        LlmTransport transport = claude is not null ? claude.SendAsync : route.UsesTool ? CliLlm.Transport(route.Provider, route.Model, effort: route.Effort) : LlmApiTransport.SendAsync;
         var options = new AgentOptions(settings.AgentAutonomous, settings.VoiceControlPowerShellAllowed, settings.AgentMaxSteps, route.Model, 120, route.ApiKey, route.BaseUrl, settings.AgentRules);
         var listener = new TranscriptionService(ResolvedTranscriptionApiKey, ResolvedTranscriptionBaseUrl, settings.TranscriptionModel, null, 180);
         var notes = NotesFor(job);
@@ -1089,8 +1115,9 @@ internal sealed partial class AppController : IDisposable
             if (result.Completed && notes.SavedAs is { } saved) OpenNotes(saved);
             return result;
         }
-        catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
+        catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException or PlanLimitException))
         {
+            if (route.Provider == AiProviders.Codex) await ThrowIfPlanEndedAsync(ct).ConfigureAwait(true);
             Diary.Add("=== Parei por erro: " + ex.Message);
             return new AgentResult(false, "Parei, deu problema: " + ex.Message, 0, 0);
         }
@@ -1099,6 +1126,14 @@ internal sealed partial class AppController : IDisposable
             FinishStatus(ct.IsCancellationRequested ? "Tarefa pausada" : "Tarefa encerrada");
             if (!_closing.IsCancellationRequested) WarmAgent();
         }
+    }
+
+    /// <summary>Codex only says that it failed; its account tells whether the plan ran out.</summary>
+    private static async Task ThrowIfPlanEndedAsync(CancellationToken ct)
+    {
+        var account = await Task.Run(() => Accounts.RefreshAsync(AiProviders.Codex, askLimits: false, ct), ct).ConfigureAwait(true);
+        var ended = account.Limits.Where(l => l.Used >= 1 && l.Resets is not null).Select(l => l.Resets!.Value).DefaultIfEmpty().Max();
+        if (ended > DateTimeOffset.Now) throw new PlanLimitException("Acabou o limite do ChatGPT. Renova " + UsageLimit.Hour(ended) + ".", ended);
     }
 
     private readonly Dictionary<AgentJob, WordNotes> _notes = [];
@@ -1456,6 +1491,14 @@ internal sealed partial class AppController : IDisposable
     }
 
     public string GeminiApiKey { get; private set; } = "";
+    public string OtherAiKey { get; private set; } = "";
+
+    public void SetOtherAiKey(string key)
+    {
+        if (key == OtherAiKey) return;
+        _store.SetSecret(SecretKeys.OtherAiKey, key);
+        OtherAiKey = key;
+    }
 
     public void SetGeminiApiKey(string key)
     {

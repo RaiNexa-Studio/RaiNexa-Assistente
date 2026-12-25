@@ -31,7 +31,13 @@ public sealed record VoiceAction(VoiceActionKind Kind, string Value)
     };
 }
 
-public sealed class VoicePlanException(string message) : Exception(message);
+public class VoicePlanException(string message) : Exception(message);
+
+/// <summary>The plan has nothing left until then.</summary>
+public sealed class PlanLimitException(string message, DateTimeOffset until) : VoicePlanException(message)
+{
+    public DateTimeOffset Until => until;
+}
 
 /// <summary>Detects spoken commands and validates what the model asks to do.</summary>
 public static class VoiceControl

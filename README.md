@@ -11,7 +11,7 @@ quando ouve o nome dela. Versão de teste, pra uso pessoal.
 ## Precisa ter
 - Windows 10 ou 11 de 64 bits, microfone e internet
 - Uns 2 GB livres no disco
-- Assinatura do Claude (ou do ChatGPT). Não usa chave de API
+- Assinatura do Claude, do ChatGPT ou do Grok. Não usa chave de API
 
 ## 1. Baixar
 > O botão verde **Code > Download ZIP** baixa o código, que **não instala**. O programa pronto fica no caminho abaixo.
@@ -33,18 +33,15 @@ O GitHub guarda cada versão por 14 dias.
    perguntar. Desmarque se não quiser.
 5. Espere a carinha no alto da tela terminar de baixar o ouvido (490 MB, uma vez só).
 
-<img src="imagens/instalacao.png" width="480" alt="Janela de instalação da Rainexa, com a carinha no alto da tela">
+<img src="imagens/instalacao.png" width="480" alt="Janela de instalação da Rainexa, com as contas, os limites e a escolha do modelo">
 
-**O Claude, que é a IA dela**
-1. No menu Iniciar, digite **PowerShell** e abra.
-2. Cole esta linha, aperte Enter e espere terminar:
+**A sua conta do Claude ou do ChatGPT**
+1. Na mesma janela, em **Suas contas**, ela mostra o que já está instalado e conectado neste PC.
+2. Se aparecer **Entrar** ou **Instalar e entrar**, clique. Abre uma janela preta e o seu navegador: autorize lá e pronto.
+   Não feche a janela preta antes de terminar.
 
-       irm https://claude.ai/install.ps1 | iex
-
-3. Feche o PowerShell, abra de novo, digite `claude`, aperte Enter e entre com a sua conta.
-4. Clique na carinha, escolha **Fechar a RaiNexa** e abra o programa de novo.
-
-Pra usar o ChatGPT, veja [Suas assinaturas](COMO-USAR.md#7-suas-assinaturas-sem-api).
+Pra trocar de conta, de modelo ou de esforço, e ver quanto resta do limite: clique na carinha, **Contas e limites**.
+Veja [Contas, modelos e limites](COMO-USAR.md#7-contas-modelos-e-limites).
 
 ## 3. Rodar
 Abra o `RaiNexa.exe`. Se você deixou marcado, ela abre sozinha com o Windows. Depois é só falar:
@@ -66,8 +63,9 @@ A prova final que dá o certificado fica com você. O resto está no [guia compl
 | Baixei e não tem `RaiNexa.exe` | Você baixou o código. Siga o item 1 |
 | Carinha cinza, olhos fechados | Microfone desligado. Windows: Configurações > Privacidade > Microfone, e libere para aplicativos |
 | Ela não reage | Veja se o download do ouvido terminou. Fale "Rainexa" com calma e repita |
-| Pede pra instalar o Claude Code | Faça a parte do Claude no item 2 e abra a Rainexa de novo |
-| Parou no meio | Veja se o site pediu login ou CAPTCHA, ou se o limite da assinatura acabou |
+| Pede pra entrar na conta | Carinha, **Contas e limites**, e clique em **Entrar** |
+| O limite acaba rápido | Em **Contas e limites**, escolha o modelo Haiku pra quem faz o trabalho e deixe o esforço em Baixo |
+| Parou no meio | Veja se o site pediu login ou CAPTCHA. Se foi o limite da assinatura, ela espera renovar e continua sozinha |
 | Fez algo estranho ou deu erro | Clique na carinha, **Ver o que eu fiz**. O diário mostra cada passo e o motivo do erro. Fica só no seu PC, sem o que ela digitou |
 | O som do PC tá mudo | Na hora de ouvir uma aula ela liga o som baixinho e depois deixa como estava |
 
