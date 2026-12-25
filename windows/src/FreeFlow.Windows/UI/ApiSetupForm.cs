@@ -51,7 +51,7 @@ internal sealed class ApiSetupForm : Form
         FormLayout.Header(grid, "Microfone");
         _microphone = FormLayout.Row(grid, "Dispositivo", MicrophoneChoice(settings.SelectedMicrophoneId),
             "Se não gravar, libere o microfone para aplicativos em Configurações do Windows › Privacidade › Microfone.");
-        _launchAtLogin = FormLayout.Check(grid, "Abrir a RaiNexa quando o Windows iniciar", SafeStartupEnabled());
+        _launchAtLogin = FormLayout.Check(grid, "Abrir a RaiNexa quando o Windows iniciar", SafeStartupEnabled() || !settings.HasCompletedSetup);
 
         _alwaysListening = FormLayout.Check(grid, "Microfone sempre ouvindo", settings.AlwaysListening,
             "É só falar \"Rainexa\" e o que você quer. Conversa sem o meu nome eu ignoro.");
