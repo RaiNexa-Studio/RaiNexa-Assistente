@@ -16,6 +16,7 @@ public sealed class ClaudeSession(string executable, string model, int turnsPerP
     private Process? _process;
     private string? _folder;
     private int _turns;
+    private string _lastError = "";
 
     public string Model => model;
 
@@ -31,11 +32,18 @@ public sealed class ClaudeSession(string executable, string model, int turnsPerP
     public async Task<LlmResponse> SendAsync(LlmRequest request, CancellationToken ct)
     {
         await _one.WaitAsync(ct).ConfigureAwait(false);
-        try { return await SendOneAsync(request, ct).ConfigureAwait(false); }
+        try
+        {
+            // The tool sometimes closes while starting, mostly on a busy PC. Asking again in a new process settles it.
+            return await SendOneAsync(request, ct).ConfigureAwait(false)
+                ?? await SendOneAsync(request, ct).ConfigureAwait(false)
+                ?? CliLlm.Error(502, "o Claude fechou sozinho" + (_lastError.Length == 0 ? "." : ": " + _lastError));
+        }
         finally { _one.Release(); }
     }
 
-    private async Task<LlmResponse> SendOneAsync(LlmRequest request, CancellationToken ct)
+    /// <returns>Null when the tool closed before saying anything, so the same request can be sent again.</returns>
+    private async Task<LlmResponse?> SendOneAsync(LlmRequest request, CancellationToken ct)
     {
         var (system, user) = CliLlm.SplitMessages(request.JsonBody!);
         if (_process is null or { HasExited: true } || _turns >= turnsPerProcess)
@@ -46,6 +54,7 @@ public sealed class ClaudeSession(string executable, string model, int turnsPerP
         }
 
         _turns++;
+        var answered = false;
         try
         {
             var process = _process!;
@@ -59,6 +68,7 @@ public sealed class ClaudeSession(string executable, string model, int turnsPerP
                 var type = LlmApiTransport.StringValue(json?["type"]);
                 if (type == "stream_event" && json!["event"]?["delta"] is JsonObject delta && LlmApiTransport.StringValue(delta["type"]) == "text_delta")
                 {
+                    answered = true;
                     request.OnText?.Invoke(LlmApiTransport.StringValue(delta["text"]) ?? "");
                 }
 
@@ -73,19 +83,35 @@ public sealed class ClaudeSession(string executable, string model, int turnsPerP
                 return CliLlm.Success(text);
             }
 
-            Stop();
-            return CliLlm.Error(502, "O Claude Code fechou sem responder. Abra um terminal, rode \"claude\" e confira o login.");
+            return Closed(answered);
         }
         catch (IOException)
         {
-            Stop();
-            return CliLlm.Error(502, "O Claude Code fechou. Abra um terminal, rode \"claude\" e confira o login.");
+            return Closed(answered);
         }
         catch (OperationCanceledException)
         {
             Stop(); // A late reply must not be mistaken for the next one.
             throw;
         }
+    }
+
+    /// <summary>Keeps why it closed. Half an answer may already have been acted on, so that one is not repeated.</summary>
+    private LlmResponse? Closed(bool answered)
+    {
+        if (_process is { } process)
+        {
+            try
+            {
+                // The second wait lets the last error lines arrive.
+                if (process.WaitForExit(2000)) process.WaitForExit(500);
+                if (process.HasExited) _lastError = $"código {process.ExitCode}" + (_lastError.Length == 0 ? "" : ", " + _lastError);
+            }
+            catch (InvalidOperationException) { }
+        }
+
+        Stop();
+        return answered ? CliLlm.Error(502, "o Claude fechou no meio da resposta" + (_lastError.Length == 0 ? "." : ": " + _lastError)) : null;
     }
 
     private void Start(string system)
@@ -96,7 +122,11 @@ public sealed class ClaudeSession(string executable, string model, int turnsPerP
         // The placeholder image only selects the stream-json arguments.
         var info = CliLlm.StartInfo(executable, [.. CliLlm.Arguments(AiProviders.Claude, model, systemFile, "", ["stream"]), "--include-partial-messages"], _folder);
         _process = Process.Start(info) ?? throw new System.ComponentModel.Win32Exception("O processo não iniciou.");
-        _process.ErrorDataReceived += (_, _) => { };
+        _lastError = "";
+        _process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data?.Trim() is { Length: > 0 } line) _lastError = line.Length > 160 ? line[..160] + "…" : line;
+        };
         _process.BeginErrorReadLine();
         _turns = 0;
     }

@@ -545,6 +545,62 @@ internal static class VoiceAndCliTests
         }
     }
 
+    public static async Task TestClaudeSessionTriesAgain()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var folder = Directory.CreateTempSubdirectory("ff-test-").FullName;
+        var tool = Path.Combine(folder, "claude");
+        try
+        {
+            // The first start closes without a word, the second one answers.
+            File.WriteAllText(tool, $"#!/bin/sh\nread -r l\nif [ ! -e '{folder}/x' ]; then touch '{folder}/x'; echo 'sem memoria' >&2; exit 3; fi\necho '{{\"type\":\"result\",\"is_error\":false,\"result\":\"ok\"}}'\nread -r l\n");
+            File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            using (var session = new ClaudeSession(tool, "haiku"))
+            {
+                var answer = await session.SendAsync(Request("a"), CancellationToken.None);
+                Check(answer.StatusCode == 200, "asked again by itself");
+            }
+
+            File.WriteAllText(tool, "#!/bin/sh\nread -r l\necho 'sem memoria' >&2\nexit 3\n");
+            using var broken = new ClaudeSession(tool, "haiku");
+            var failed = await broken.SendAsync(Request("a"), CancellationToken.None);
+            var why = (string)JsonNode.Parse(failed.Body)!["error"]!["message"]!;
+            Check(failed.StatusCode == 502 && why.Contains("código 3, sem memoria", StringComparison.Ordinal), "says why: " + why);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    public static async Task TestOrderSurvivesBrokenRouter()
+    {
+        var said = new List<string>();
+        var talk = new Conversation(
+            async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return new AgentResult(true, "", 0, 0); },
+            (_, _, _) => throw new VoicePlanException("fechou"),
+            said.Add);
+        await talk.HearAsync("faça o curso");
+        var course = talk.Current!;
+        await talk.HearAsync("cria uma pasta na área de trabalho");
+        Check(talk.Current == course && course.Task.Current.Text.Contains("cria uma pasta", StringComparison.Ordinal), "the running task gets the order");
+        await talk.HearAsync("para");
+        await talk.HearAsync("abre meu e-mail e lê o último");
+        Check(talk.Current is { } mail && mail != course && talk.Paused.Single() == course, "with nothing running it starts");
+        talk.Drop(talk.Current!);
+    }
+
+    public static async Task TestNotesAskedAreWritten()
+    {
+        var desktop = new FakeDesktop();
+        var state = new AgentState();
+        var result = await new ScreenAgent(desktop, Replies(
+            """{"say":"pronto","status":"done","actions":[]}""",
+            """{"say":"ouvindo","status":"continue","actions":[{"type":"listen","value":"90"},{"type":"note","value":"# Aula 1"}]}""",
+            """{"say":"pronto","status":"done","actions":[]}"""), Options(true)).RunAsync(new LiveTask("faça o curso e vá anotando no Word"), state, CancellationToken.None);
+        Check(result.Completed && state is { Notes: 1, ListenedSeconds: 90 }, $"not done without notes: {result.Message} {state.Notes} {state.ListenedSeconds}");
+    }
+
     private static LlmResponse CliReply(string content) => new(200, Encoding.UTF8.GetBytes(new JsonObject
     {
         ["choices"] = new JsonArray(new JsonObject { ["message"] = new JsonObject { ["content"] = content } }),

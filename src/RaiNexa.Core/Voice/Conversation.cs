@@ -10,6 +10,10 @@ public sealed class AgentState
 {
     public string Memory { get; set; } = "";
     public string LastStep { get; set; } = "";
+
+    /// <summary>What was really done, counted by the app and not by the model.</summary>
+    public int ListenedSeconds { get; set; }
+    public int Notes { get; set; }
     public List<string> History { get; } = [];
 }
 
@@ -75,6 +79,9 @@ public sealed class Conversation(
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
     private AgentJob? _last;
     private bool _offeredReturn;
+
+    /// <summary>Longer than this and the user thinks they were not heard.</summary>
+    private static readonly TimeSpan ThinkingTime = TimeSpan.FromSeconds(20);
 
     public AgentJob? Current { get; private set; }
     public IReadOnlyList<AgentJob> Paused => _paused;
@@ -257,7 +264,19 @@ public sealed class Conversation(
         }
 
         DropAhead();
-        var reply = Parse(answer ?? await think(RouterPrompt, Situation(command), ct).ConfigureAwait(true));
+        if (answer is null)
+        {
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            patience.CancelAfter(ThinkingTime);
+            try { answer = await think(RouterPrompt, Situation(command), patience.Token).ConfigureAwait(true); }
+            catch (Exception ex) when (ex is not OutOfMemoryException && !ct.IsCancellationRequested)
+            {
+                WithoutRouter(command, done);
+                return;
+            }
+        }
+
+        var reply = Parse(answer);
         var number = reply?["task"] is JsonValue value && value.TryGetValue<int>(out var n) ? n : 0;
         var chosen = number >= 1 && number <= _paused.Count ? _paused[number - 1] : null;
         var said = LlmApiTransport.StringValue(reply?["say"]) ?? "";
@@ -303,6 +322,14 @@ public sealed class Conversation(
                 speak("Não entendi, fala de novo?");
                 break;
         }
+    }
+
+    /// <summary>An order is never lost because the quick helper failed: the one doing the work gets it as it was said.</summary>
+    private void WithoutRouter(string command, IReadOnlyList<string>? done)
+    {
+        speak("Tá, já vejo isso.");
+        if (Current is { } running) running.Task.Update(running.Task.Current.Text + "\nThe user added: " + command, speaking: false);
+        else Start(NewJob(new LiveTask(command), done));
     }
 
     private async Task ResumeAsync(AgentJob? job)
