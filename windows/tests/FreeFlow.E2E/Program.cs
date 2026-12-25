@@ -198,6 +198,7 @@ internal static class Program
         {
             HasCompletedSetup = true,
             LocalVoice = false, // The fake provider must receive the audio.
+            ThinkWhileSpeaking = false, // One request per dictation, so they can be counted.
             ApiBaseUrl = baseUrl,
             ContextCaptureEnabled = true,
             AlertSoundsEnabled = false,

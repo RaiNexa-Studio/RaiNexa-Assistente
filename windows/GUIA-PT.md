@@ -83,11 +83,20 @@ Configurações > RaiNexa > Rotinas, uma por linha:
 
 O computador precisa estar ligado e com a RaiNexa aberta.
 
-## 7. Outras IAs
-Em Configurações > RaiNexa:
-- **ChatGPT (Plus/Pro):** instale o Node.js e rode `npm install -g @openai/codex` e depois `codex login`.
-- **Gemini:** crie uma chave grátis em https://aistudio.google.com/apikey e cole. O login do Gemini CLI não é usado porque
-  o Google proíbe isso em outros programas e pode suspender a conta.
+## 7. Suas assinaturas (sem API)
+A Rainexa usa as contas que você já paga. O login é feito no programa oficial de cada empresa, e ela não vê a sua senha.
+- **Claude:** já vem escolhido. É o passo 2 da instalação.
+- **ChatGPT (Plus/Pro):** instale o Node.js (https://nodejs.org), abra o PowerShell e rode:
+
+      npm install -g @openai/codex
+      codex login
+
+  Depois, em Configurações > RaiNexa, troque a **IA do agente** pra ChatGPT (Codex).
+
+Ela usa uma conta por vez. Se o limite de uma acabar, troque pela outra ali mesmo.
+
+**Gemini** é a exceção: só funciona com chave (grátis em https://aistudio.google.com/apikey), porque o Google proíbe usar o
+login dele em outros programas. Não precisa dele pra nada.
 
 O Claude é o mais rápido aqui: só com ele a Rainexa age enquanto a resposta ainda tá sendo escrita. Cada tarefa gasta o
 limite da sua assinatura, e tarefas longas gastam bastante. Confira os termos de cada serviço.
