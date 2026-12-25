@@ -24,8 +24,8 @@ internal sealed class ReplyPanel : LayeredWindow
         _clock.Tick += (_, _) => Fade();
     }
 
-    /// <summary>Time to notice it, look over and read it calmly.</summary>
-    public static TimeSpan ReadingTime(string text) => TimeSpan.FromSeconds(Math.Clamp(4 + (text.Length / 13.0), 6, 75));
+    /// <summary>How long each reply stays; the user chooses it.</summary>
+    public int Seconds { get; set; } = 10;
 
     public void Tell(string text)
     {
@@ -41,7 +41,7 @@ internal sealed class ReplyPanel : LayeredWindow
         var now = DateTime.UtcNow;
         // A reply that takes the place of another does not blink.
         _since = _clock.Enabled ? now - TimeSpan.FromSeconds(FadeIn) : now;
-        _until = now + ReadingTime(text);
+        _until = now + TimeSpan.FromSeconds(Seconds);
         _shown = -1;
         if (!Visible) Show();
         _clock.Start();

@@ -64,6 +64,7 @@ internal sealed partial class AppController : IEarHost
     private void ApplyListening()
     {
         _capsule.SetShown(_settings.ShowCapsule);
+        _reply.Seconds = _settings.ReplySeconds;
         var wanted = _settings.AlwaysListening && _settings.VoiceControlEnabled && _settings.HasCompletedSetup && _recorder.TestInputPcm is null;
         _ear?.Dispose();
         _ear = null;

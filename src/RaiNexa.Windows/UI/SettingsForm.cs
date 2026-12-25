@@ -27,6 +27,7 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox _speakReplies;
     private readonly CheckBox _localVoice;
     private readonly CheckBox _capsule;
+    private readonly NumericUpDown _replySeconds;
     private readonly TextBox _rules;
     private readonly CheckBox _powerShell;
     private readonly CheckBox _autonomous;
@@ -130,6 +131,8 @@ internal sealed class SettingsForm : Form
         _localVoice = FormLayout.Check(agent, "Entender a voz aqui no PC", s.LocalVoice,
             "O som do microfone não sai do computador. Baixa um arquivo de 490 MB uma vez só e ocupa uns 650 MB. Desligado, usa a chave do Groq.");
         _capsule = FormLayout.Check(agent, "Mostrar a carinha no alto da tela", s.ShowCapsule);
+        _replySeconds = FormLayout.Row(agent, "Tempo da resposta (segundos)", new NumericUpDown { Minimum = 3, Maximum = 120, Value = s.ReplySeconds, Width = 80 },
+            "Quando eu respondo, o texto aparece no canto direito da tela e some sozinho depois desse tempo. Aumente se quiser mais tempo pra ler, diminua se atrapalhar. Vai de 3 a 120. Se você falar comigo antes, ele some na hora.");
         _speakReplies = FormLayout.Check(agent, "Falar as respostas em voz alta (normalmente ela só escreve)", s.SpeakReplies);
         _thinkAhead = FormLayout.Check(agent, "Começar a agir enquanto eu falo", s.ThinkWhileSpeaking,
             "Com Ctrl direito + Shift ela já age durante a fala. Segurando só o Ctrl direito, ela pensa e age assim que você solta.");
@@ -384,6 +387,7 @@ internal sealed class SettingsForm : Form
         s.SpeakReplies = _speakReplies.Checked;
         s.LocalVoice = _localVoice.Checked;
         s.ShowCapsule = _capsule.Checked;
+        s.ReplySeconds = (int)_replySeconds.Value;
         s.AgentRules = Normalize(_rules.Text);
         s.Routines = Normalize(_routines.Text);
         _controller.SetGeminiApiKey(_geminiKey.Text.Trim());

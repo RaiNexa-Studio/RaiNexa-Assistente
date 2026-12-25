@@ -56,6 +56,9 @@ public sealed class AppSettings
     public bool VoiceControlPowerShellAllowed { get; set; }
     public string AgentModel { get; set; } = "";
 
+    /// <summary>How long a reply stays at the corner of the screen.</summary>
+    public int ReplySeconds { get; set; } = 10;
+
     public string OtherAiUrl { get; set; } = "";
     public string OtherAiModel { get; set; } = "";
 
@@ -163,6 +166,7 @@ public sealed class AppSettings
         AiProvider = Services.AiProviders.Normalize(AiProvider);
         AgentModel = (AgentModel ?? "").Trim();
         OtherAiUrl = (OtherAiUrl ?? "").Trim();
+        ReplySeconds = Math.Clamp(ReplySeconds, 3, 120);
         OtherAiModel = (OtherAiModel ?? "").Trim();
         AgentEffort = Services.Accounts.NormalizeEffort(AgentEffort);
         AgentMaxSteps = Math.Max(AgentMaxSteps, 0);
