@@ -109,7 +109,7 @@ internal sealed class Capsule : LayeredWindow
     {
         if (!IsHandleCreated || IsDisposed) return;
         var replying = DateTime.UtcNow < _textUntil;
-        var text = replying ? _text : _progress >= 0 ? $"Aprendendo a te ouvir… {_progress:P0}" : _step;
+        var text = replying ? _text : _progress >= 0 ? $"{(_progress < RaiNexa.Core.Voice.VoiceModels.Unpacking ? "Aprendendo a te ouvir" : "Quase lá, arrumando os arquivos")}… {_progress:P0}" : _step;
         var time = Environment.TickCount64 / 1000.0;
         var scale = DeviceDpi / 96f;
         var area = Screen.PrimaryScreen!.Bounds;

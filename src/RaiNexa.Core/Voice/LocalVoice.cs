@@ -120,6 +120,9 @@ public static class VoiceModels
 {
     public sealed record Package(string Name, string Url, string Sha256, long Size);
 
+    /// <summary>The share of the progress at which the download is over and unpacking begins.</summary>
+    public const double Unpacking = 0.7;
+
     private const string Releases = "https://github.com/k2-fsa/sherpa-onnx/releases/download/";
 
     public static Package Ears { get; } = new("sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
@@ -139,7 +142,7 @@ public static class VoiceModels
             if (!Installed(folder, package))
             {
                 var start = before;
-                await InstallAsync(folder, package, http, bytes => progress?.Report((start + (bytes * 0.95)) / total), ct).ConfigureAwait(false);
+                await InstallAsync(folder, package, http, bytes => progress?.Report((start + bytes) / total), ct).ConfigureAwait(false);
             }
 
             before += package.Size;
@@ -150,7 +153,7 @@ public static class VoiceModels
     private static async Task InstallAsync(string folder, Package package, HttpClient http, Action<long> progress, CancellationToken ct)
     {
         var file = Path.Combine(folder, package.Name + ".part");
-        await DownloadAsync(package, file, http, progress, ct).ConfigureAwait(false);
+        await DownloadAsync(package, file, http, bytes => progress((long)(bytes * Unpacking)), ct).ConfigureAwait(false);
         await using (var check = File.OpenRead(file))
         {
             var digest = Convert.ToHexStringLower(await SHA256.HashDataAsync(check, ct).ConfigureAwait(false));
@@ -169,7 +172,14 @@ public static class VoiceModels
         await using (var packed = File.OpenRead(file))
         await using (var tar = new BZip2InputStream(packed))
         {
-            await Task.Run(() => TarFile.ExtractToDirectory(tar, staging, overwriteFiles: true), ct).ConfigureAwait(false);
+            // This takes minutes on a slow PC, so it is shown as well.
+            var unpacking = Task.Run(() => TarFile.ExtractToDirectory(tar, staging, overwriteFiles: true), ct);
+            while (await Task.WhenAny(unpacking, Task.Delay(500, CancellationToken.None)).ConfigureAwait(false) != unpacking)
+            {
+                progress((long)((package.Size * Unpacking) + (packed.Position * (1 - Unpacking))));
+            }
+
+            await unpacking.ConfigureAwait(false);
         }
 
         Directory.Move(Path.Combine(staging, package.Name), Path.Combine(folder, package.Name));
