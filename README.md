@@ -20,6 +20,7 @@ quando ouve o nome dela. Versão de teste, pra uso pessoal.
 2. Abra a **[lista de versões prontas](https://github.com/leorochaa20111997-sketch/rainexa-voz-/actions/workflows/windows.yml?query=is%3Asuccess)** e clique na primeira.
 3. Role até **Artifacts** e clique em **RaiNexa-windows-x64**.
 
+Não precisa clicar em **Run workflow** nem **Re-run**: esses botões montam o programa nos servidores do GitHub, não no seu PC.
 O GitHub guarda cada versão por 14 dias.
 
 ## 2. Instalar

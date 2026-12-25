@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: windows-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
