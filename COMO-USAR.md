@@ -119,6 +119,9 @@ O login é pra uso pessoal, com a sua própria conta. Não use pra oferecer o se
 ## 9. Limites
 - Ordens simples (abrir programa ou site, rolar, trocar de aba, volume, clicar num botão pelo nome) saem na hora. O que
   precisa de inteligência leva alguns segundos por passo, porque a IA recebe fotos da tela, não vídeo contínuo.
+- **Modo rápido:** quando a mesma sequência se repete (play, próxima, play, próxima), ela aprende os botões e clica sozinha, sem
+  perguntar pra IA a cada passo. A IA só diz quantas vezes repetir. Se um botão some, a página muda ou você fala com ela, a IA
+  volta a olhar. Não vale pra aula que é pra assistir ou anotar. Pra desligar: carinha, **Configurações…**, aba **RaiNexa**.
 - Às vezes ela não reconhece o nome na primeira. Fale "Rainexa" com calma e repita.
 - Se alguém em casa se chama Vanessa ou Nessa, o som é parecido. Ela foi ajustada pra ignorar esses nomes.
 - Para em CAPTCHA, login e código por SMS.

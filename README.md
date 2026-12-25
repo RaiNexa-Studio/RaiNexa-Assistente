@@ -65,6 +65,7 @@ A prova final que dá o certificado fica com você. O resto está no [guia compl
 | Ela não reage | Veja se o download do ouvido terminou. Fale "Rainexa" com calma e repita |
 | Pede pra entrar na conta | Carinha, **Contas e limites**, e clique em **Entrar** |
 | O limite acaba rápido | Em **Contas e limites**, escolha o modelo Haiku pra quem faz o trabalho e deixe o esforço em Baixo |
+| Quer desligar o modo rápido | Carinha, **Configurações**, aba **RaiNexa**, **Modo rápido no que se repete** |
 | Parou no meio | Veja se o site pediu login ou CAPTCHA. Se foi o limite da assinatura, ela espera renovar e continua sozinha |
 | Fez algo estranho ou deu erro | Clique na carinha, **Ver o que eu fiz**. O diário mostra cada passo e o motivo do erro. Fica só no seu PC, sem o que ela digitou |
 | O som do PC tá mudo | Na hora de ouvir uma aula ela liga o som baixinho e depois deixa como estava |

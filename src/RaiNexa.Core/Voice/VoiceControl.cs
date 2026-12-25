@@ -6,7 +6,7 @@ using RaiNexa.Core.Services;
 
 namespace RaiNexa.Core.Voice;
 
-public enum VoiceActionKind { OpenApp, OpenUrl, TypeText, PressKeys, Click, ClickAt, DoubleClickAt, RightClickAt, Scroll, ReadPage, Listen, PowerShell, Wait, WaitChange, Note, Show }
+public enum VoiceActionKind { OpenApp, OpenUrl, TypeText, PressKeys, Click, ClickAt, DoubleClickAt, RightClickAt, Scroll, ReadPage, Listen, PowerShell, Wait, WaitChange, Note, Show, Repeat }
 
 public sealed record VoiceAction(VoiceActionKind Kind, string Value)
 {
@@ -26,6 +26,7 @@ public sealed record VoiceAction(VoiceActionKind Kind, string Value)
         VoiceActionKind.Listen => $"Ouvir o áudio por {Value} s",
         VoiceActionKind.Note => "Anotar: " + Value,
         VoiceActionKind.Show => "Mostrar na tela: " + Value,
+        VoiceActionKind.Repeat => $"Modo rápido: repetir até {Value} vezes",
         VoiceActionKind.WaitChange => $"Vigiar a tela por até {Value} s",
         _ => $"Esperar {Value} ms",
     };
@@ -170,6 +171,7 @@ public static class VoiceControl
             "wait_change" => VoiceActionKind.WaitChange,
             "note" => VoiceActionKind.Note,
             "show" => VoiceActionKind.Show,
+            "repeat" => VoiceActionKind.Repeat,
             "powershell" => VoiceActionKind.PowerShell,
             _ => throw new VoicePlanException("Tipo de ação desconhecido: " + type),
         };
@@ -205,6 +207,8 @@ public static class VoiceControl
                 throw new VoicePlanException("Rolagem inválida: " + value);
             case VoiceActionKind.Listen when !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) || seconds is < 5 or > 600:
                 throw new VoicePlanException("Duração inválida para ouvir.");
+            case VoiceActionKind.Repeat when !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var times) || times is < 1 or > 30:
+                throw new VoicePlanException("Quantidade inválida pra repetir (1 a 30).");
             case VoiceActionKind.WaitChange when !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var watch) || watch is < 1 or > 600:
             case VoiceActionKind.Wait when !int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var wait) || wait > 5000:
                 throw new VoicePlanException("Espera inválida.");

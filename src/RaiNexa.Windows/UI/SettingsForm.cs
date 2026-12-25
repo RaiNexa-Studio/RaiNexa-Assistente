@@ -27,6 +27,7 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox _speakReplies;
     private readonly CheckBox _localVoice;
     private readonly CheckBox _capsule;
+    private readonly CheckBox _fastMode;
     private readonly NumericUpDown _replySeconds;
     private readonly TextBox _rules;
     private readonly CheckBox _powerShell;
@@ -136,6 +137,8 @@ internal sealed class SettingsForm : Form
         _speakReplies = FormLayout.Check(agent, "Falar as respostas em voz alta (normalmente ela só escreve)", s.SpeakReplies);
         _thinkAhead = FormLayout.Check(agent, "Começar a agir enquanto eu falo", s.ThinkWhileSpeaking,
             "Com Ctrl direito + Shift ela já age durante a fala. Segurando só o Ctrl direito, ela pensa e age assim que você solta.");
+        _fastMode = FormLayout.Check(agent, "Modo rápido no que se repete", s.FastMode,
+            "Quando eu faço a mesma sequência duas vezes (play, próxima, play, próxima), passo a achar os botões e clicar sozinha, sem perguntar pra IA a cada passo. É bem mais rápido e gasta menos do limite. Se aparecer algo diferente, eu paro e olho com calma.");
         _routines = FormLayout.Row(agent, "Rotinas diárias", new TextBox { Text = s.Routines.Replace("\n", "\r\n", StringComparison.Ordinal), Multiline = true, Height = 70, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true },
             "Uma por linha: 08:00 | abra meu e-mail e resuma o que chegou. Só funciona com o PC ligado e desbloqueado.");
         _rules = FormLayout.Row(agent, "Regras de sempre", new TextBox { Text = s.AgentRules.Replace("\n", "\r\n", StringComparison.Ordinal), Multiline = true, Height = 70, ScrollBars = ScrollBars.Vertical, AcceptsReturn = true },
@@ -383,6 +386,7 @@ internal sealed class SettingsForm : Form
         if (_autonomous.Checked != s.AgentAutonomous) s.AgentModeChosen = true;
         s.AgentAutonomous = _autonomous.Checked;
         s.ThinkWhileSpeaking = _thinkAhead.Checked;
+        s.FastMode = _fastMode.Checked;
         s.AlwaysListening = _alwaysListening.Checked;
         s.SpeakReplies = _speakReplies.Checked;
         s.LocalVoice = _localVoice.Checked;

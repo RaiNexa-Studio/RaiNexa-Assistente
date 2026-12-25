@@ -1101,7 +1101,7 @@ internal sealed partial class AppController : IDisposable
         using var claude = route.Provider != AiProviders.Claude ? null : _agentMind is { } waiting && waiting.Model == route.Model && waiting.Effort == route.Effort ? waiting : new ClaudeSession(CliLlm.Locate(AiProviders.Claude)!, route.Model, effort: route.Effort);
         if (claude == _agentMind) _agentMind = null;
         LlmTransport transport = claude is not null ? claude.SendAsync : route.UsesTool ? CliLlm.Transport(route.Provider, route.Model, effort: route.Effort) : LlmApiTransport.SendAsync;
-        var options = new AgentOptions(settings.AgentAutonomous, settings.VoiceControlPowerShellAllowed, settings.AgentMaxSteps, route.Model, 120, route.ApiKey, route.BaseUrl, settings.AgentRules);
+        var options = new AgentOptions(settings.AgentAutonomous, settings.VoiceControlPowerShellAllowed, settings.AgentMaxSteps, route.Model, 120, route.ApiKey, route.BaseUrl, settings.AgentRules, settings.FastMode);
         var listener = new TranscriptionService(ResolvedTranscriptionApiKey, ResolvedTranscriptionBaseUrl, settings.TranscriptionModel, null, 180);
         var notes = NotesFor(job);
         var desktop = new DesktopAgent(_capsule, _pointer, notes, ConfirmStepAsync, (wav, token) => TranscribeFileAsync(wav, true, listener, "aula.wav", token), () => _hotkeys.HasPressedShortcutInputs);

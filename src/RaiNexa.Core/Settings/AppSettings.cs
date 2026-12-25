@@ -74,6 +74,9 @@ public sealed class AppSettings
     public string Routines { get; set; } = "";
     public bool ThinkWhileSpeaking { get; set; } = true;
 
+    /// <summary>Steps that repeat are done without asking the AI each time.</summary>
+    public bool FastMode { get; set; } = true;
+
     /// <summary>The microphone stays open and answers to its name, without a shortcut.</summary>
     public bool AlwaysListening { get; set; } = true;
     public bool SpeakReplies { get; set; }

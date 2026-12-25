@@ -184,9 +184,19 @@ internal sealed class DesktopAgent(
     }
 
     /// <summary>A tiny grayscale copy of the monitor being used, shrunk by Windows itself so it is cheap to take often.</summary>
-    private byte[] Glance()
+    private byte[] Glance() => Grey(ScreenWatch.Width, ScreenWatch.Height);
+
+    public async Task<ScreenFrame?> LookAsync(bool planning, CancellationToken ct)
     {
-        using var small = new Bitmap(ScreenWatch.Width, ScreenWatch.Height, PixelFormat.Format32bppRgb);
+        ct.ThrowIfCancellationRequested();
+        if (planning) _seen = Glance();
+        var (width, height) = ((int)(_bounds.Width * _scale), (int)(_bounds.Height * _scale));
+        return await Task.Run(() => new ScreenFrame(width, height, Grey(width, height)), ct).ConfigureAwait(true);
+    }
+
+    private byte[] Grey(int width, int height)
+    {
+        using var small = new Bitmap(width, height, PixelFormat.Format32bppRgb);
         using (var g = Graphics.FromImage(small))
         {
             var target = g.GetHdc();
