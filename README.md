@@ -1,12 +1,12 @@
 <p align="center"><img src="imagens/logo.png" width="420" alt="RaiNexa"></p>
 
-# Rainexa
+<h1 align="center">Rainexa</h1>
 
-Você fala "Rainexa, faz tal coisa" e ela faz no seu computador Windows, olhando a tela. Fica ouvindo o tempo todo, mas só age
-quando ouve o nome dela.
+<p align="center">Você fala "Rainexa, faz tal coisa" e ela faz no seu computador Windows, olhando a tela.<br>
+Fica ouvindo o tempo todo, mas só age quando ouve o nome dela.</p>
 
-### ⬇️ [Baixar a Rainexa 0.6.0](https://github.com/leorochaa20111997-sketch/rainexa-voz-/raw/aplicativo/RaiNexa.exe)
-Pra Windows 10 ou 11 de 64 bits. Baixa direto, sem precisar de conta no GitHub.
+<p align="center"><a href="https://github.com/leorochaa20111997-sketch/rainexa-voz-/raw/aplicativo/RaiNexa.exe"><img src="imagens/baixar.png" width="380" alt="Baixar a Rainexa pra Windows"></a></p>
+<p align="center"><b>Versão 0.6.0</b> · 78 MB · clicou, baixou</p>
 
 **Nesta página:** [O que ela faz](#o-que-ela-faz) · [Baixar](#1-baixar) · [Instalar](#2-instalar) · [Usar](#3-usar) ·
 [Problemas](#problemas) · [Atualizar ou remover](#atualizar-ou-remover) · [O que tem aqui](#o-que-tem-neste-repositório) ·
@@ -93,7 +93,7 @@ A prova final que dá o certificado fica com você. O resto está no [guia compl
 | `src/RaiNexa.Core` | A inteligência: entender a voz, falar com a IA, modo rápido, anotações |
 | `src/RaiNexa.Windows` | O programa: tela, mouse, teclado, microfone e janelas |
 | `tests` | Os testes |
-| `imagens` | O logo e a foto desta página |
+| `imagens` | O logo, o botão e a foto desta página |
 | `.github/workflows` | Testa e monta o programa num Windows de verdade a cada mudança. Se tudo passar, troca o arquivo pra baixar |
 
 ## Pra montar a partir do código
