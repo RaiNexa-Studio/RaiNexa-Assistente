@@ -2,12 +2,15 @@
 
 Você fala "Rainexa, faz tal coisa" e ela faz no seu computador, olhando a tela. Versão de teste, pra uso pessoal.
 
-## [⬇ Baixar o programa (RaiNexa-Windows.zip)](https://github.com/leorochaa20111997-sketch/rainexa-voz-/releases/latest/download/RaiNexa-Windows.zip)
+## Baixar o programa
+O botão verde **Code > Download ZIP** baixa o código-fonte, que **não instala**. O programa pronto fica aqui:
 
-> O botão verde **Code > Download ZIP** baixa o código-fonte, que não instala. Use o link acima.
+1. Entre na sua conta do GitHub e abra [esta página](https://github.com/leorochaa20111997-sketch/rainexa-voz-/actions/workflows/windows.yml?query=is%3Asuccess).
+2. Clique no primeiro item da lista.
+3. Role até **Artifacts** e clique em **RaiNexa-windows-x64**. O GitHub guarda cada versão por 14 dias.
 
 ## Instalar
-1. Clique com o botão direito no `RaiNexa-Windows.zip` e escolha **Extrair tudo**.
+1. Clique com o botão direito no ZIP baixado e escolha **Extrair tudo**.
 2. Abra a pasta extraída e dê dois cliques no **RaiNexa.exe**.
 3. Se o Windows avisar que não conhece o arquivo: **Mais informações > Executar assim mesmo**. O aviso aparece porque o
    programa não tem assinatura digital paga.
