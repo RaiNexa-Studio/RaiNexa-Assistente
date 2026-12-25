@@ -5,7 +5,7 @@
 <p align="center">Você fala "Rainexa, faz tal coisa" e ela faz no seu computador Windows, olhando a tela.<br>
 Fica ouvindo o tempo todo, mas só age quando ouve o nome dela.</p>
 
-<p align="center"><a href="https://github.com/leorochaa20111997-sketch/rainexa-voz-/raw/aplicativo/RaiNexa.exe"><img src="imagens/baixar.png" width="380" alt="Baixar a Rainexa pra Windows"></a></p>
+<p align="center"><a href="../../raw/aplicativo/RaiNexa.exe"><img src="imagens/baixar.png" width="380" alt="Baixar a Rainexa pra Windows"></a></p>
 <p align="center"><b>Versão 0.6.0</b> · 78 MB · clicou, baixou</p>
 
 **Nesta página:** [O que ela faz](#o-que-ela-faz) · [Baixar](#1-baixar) · [Instalar](#2-instalar) · [Usar](#3-usar) ·
@@ -29,7 +29,7 @@ foram testados com uma conta de verdade.
 - Assinatura do Claude, do ChatGPT ou do Grok
 
 ## 1. Baixar
-1. Clique em **[Baixar a Rainexa](https://github.com/leorochaa20111997-sketch/rainexa-voz-/raw/aplicativo/RaiNexa.exe)**.
+1. Clique em **[Baixar a Rainexa](../../raw/aplicativo/RaiNexa.exe)**.
 2. Se o navegador avisar que o arquivo não é comum, escolha **Manter**. Ele avisa porque o programa não tem assinatura digital paga.
 
 O botão verde **Code > Download ZIP** baixa o código, não o programa.
@@ -80,7 +80,7 @@ A prova final que dá o certificado fica com você. O resto está no [guia compl
 | O som do PC tá mudo | Na hora de ouvir uma aula ela liga o som baixinho e depois deixa como estava |
 
 ## Atualizar ou remover
-- **Atualizar:** clique na carinha, **Fechar a RaiNexa**, [baixe de novo](https://github.com/leorochaa20111997-sketch/rainexa-voz-/raw/aplicativo/RaiNexa.exe) e troque o
+- **Atualizar:** clique na carinha, **Fechar a RaiNexa**, [baixe de novo](../../raw/aplicativo/RaiNexa.exe) e troque o
   `RaiNexa.exe` antigo pelo novo, na mesma pasta. As contas e configurações continuam.
 - **Remover:** no menu da carinha, desmarque **Abrir junto com o Windows** e feche. Apague a pasta do programa,
   `%APPDATA%\RaiNexa` (configurações) e `%ProgramData%\RaiNexa` (o ouvido). As anotações ficam em `Documentos\RaiNexa`.
@@ -88,7 +88,7 @@ A prova final que dá o certificado fica com você. O resto está no [guia compl
 ## O que tem neste repositório
 | Onde | O que é |
 |---|---|
-| [Ramo `aplicativo`](https://github.com/leorochaa20111997-sketch/rainexa-voz-/tree/aplicativo) | O programa pronto, só na versão mais nova |
+| [Ramo `aplicativo`](../../tree/aplicativo) | O programa pronto, só na versão mais nova |
 | [COMO-USAR.md](COMO-USAR.md) | Guia completo |
 | [LICENSE](LICENSE) | A licença do código aberto |
 | `src/RaiNexa.Core` | A inteligência: entender a voz, falar com a IA, modo rápido, anotações |

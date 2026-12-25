@@ -5,7 +5,7 @@ Você fala e ela faz. A Rainexa mora numa carinha no alto da tela e fica ouvindo
 nome dela: olha a tela, clica, digita, confere o resultado e vai até o fim.
 
 ## 1. Instalar
-1. [Baixe o `RaiNexa.exe`](https://github.com/leorochaa20111997-sketch/rainexa-voz-/raw/aplicativo/RaiNexa.exe) e deixe numa pasta fixa, por exemplo `C:\RaiNexa`.
+1. [Baixe o `RaiNexa.exe`](../../raw/aplicativo/RaiNexa.exe) e deixe numa pasta fixa, por exemplo `C:\RaiNexa`.
 2. Abra o `RaiNexa.exe`. O Windows vai dizer que não conhece o arquivo, porque ele não tem assinatura digital paga:
    **Mais informações > Executar assim mesmo**.
 3. Em **Suas contas**, clique em **Entrar** (ou **Instalar e entrar**) no Claude ou no ChatGPT e autorize no navegador.
