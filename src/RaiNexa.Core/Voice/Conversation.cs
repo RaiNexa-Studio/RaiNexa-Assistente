@@ -62,7 +62,7 @@ public sealed class Conversation(
         - new: a different task to do now. text = the whole task, understandable on its own. The running one is paused.
         - adjust: a correction or extra detail for the RUNNING task. text = what to add.
         - question: they want to know something you can answer from what is below or from general knowledge.
-          say = the answer in one or two spoken sentences. If the answer needs the screen or the web, use new.
+          say = the answer in short spoken sentences: one or two, or up to five when the user asks for details. If the answer needs the screen or the web, use new.
         - pause: stop the running task for now.
         - resume: go on with a paused task. task = its number.
         - cancel: give up a task. task = its number, or 0 for the running one.

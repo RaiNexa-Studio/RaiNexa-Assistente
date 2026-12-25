@@ -14,6 +14,7 @@ internal sealed partial class AppController : IEarHost
 
     private readonly Speaker _speaker = new();
     private readonly Capsule _capsule = new();
+    private readonly ReplyPanel _reply = new();
     private readonly Pointer _pointer = new();
     private readonly Queue<DateTime> _earRequests = new();
     private readonly Stack<ClaudeSession> _routers = new();
@@ -96,7 +97,7 @@ internal sealed partial class AppController : IEarHost
 
             _ears = ears;
             _capsule.Progress(-1);
-            _capsule.Tell("Tô te ouvindo. É só falar: Rainexa…");
+            _reply.Tell("Tô te ouvindo. É só falar: Rainexa…");
             if (_ear is null) ApplyListening();
         }
         catch (OperationCanceledException) { }
@@ -105,7 +106,7 @@ internal sealed partial class AppController : IEarHost
             // Without a connection or disk space it tries again later; with a key it hears through Groq meanwhile.
             ErrorMessage = "Não consegui preparar o ouvido no PC: " + ex.Message;
             _capsule.Progress(-1);
-            _capsule.Tell(ErrorMessage);
+            _reply.Tell(ErrorMessage);
         }
         finally
         {
@@ -138,7 +139,7 @@ internal sealed partial class AppController : IEarHost
         {
             // The check in the routine timer tries again, for example after a headset is plugged in.
             ErrorMessage = ex.Message;
-            if (_ear == ear && _earProblem != ex.Message) _capsule.Tell(ex.Message); // Said once, not at every retry.
+            if (_ear == ear && _earProblem != ex.Message) _reply.Tell(ex.Message); // Said once, not at every retry.
             _earProblem = ex.Message;
         }
 
@@ -196,7 +197,7 @@ internal sealed partial class AppController : IEarHost
 
     async Task<bool> IEarHost.RunAsync(VoiceAction action)
     {
-        _capsule.Tell(action.Describe(), brief: true);
+        _capsule.Caption(action.Describe());
         try { return await DesktopAgent.RunInstantAsync(action).ConfigureAwait(true); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; } // The agent tries by looking.
     }
@@ -213,7 +214,8 @@ internal sealed partial class AppController : IEarHost
     void IEarHost.Caption(string text, bool final)
     {
         _hearingUntil = DateTime.UtcNow + TimeSpan.FromSeconds(final ? 0.4 : 1.5);
-        _capsule.Tell("“" + text + "”", brief: true);
+        _capsule.Caption("“" + text + "”");
+        _reply.Dismiss();
         UpdateCapsule();
     }
 
@@ -250,8 +252,7 @@ internal sealed partial class AppController : IEarHost
     private void Say(string text)
     {
         LastTranscript = text;
-        _capsule.Tell(text);
-        if (!_settings.ShowCapsule) _overlay.ShowError(text, Capsule.ReadingTime(text));
+        _reply.Tell(text);
         if (_settings.SpeakReplies) _speaker.Say(text);
         UpdateCapsule();
     }
@@ -310,7 +311,7 @@ internal sealed partial class AppController : IEarHost
         var key = $"{provider}|{limit.Name}|{limit.Resets}|{(limit.Used >= 0.95 ? 95 : 80)}";
         if (key == _limitsTold) return;
         _limitsTold = key;
-        _capsule.Tell("Seu limite: " + limit);
+        _reply.Tell("Seu limite: " + limit);
     }
 
     private void DropRouters()
@@ -357,6 +358,7 @@ internal sealed partial class AppController : IEarHost
         DropRouters();
         _ears?.Dispose();
         _capsule.Dispose();
+        _reply.Dispose();
         _pointer.Dispose();
     }
 }

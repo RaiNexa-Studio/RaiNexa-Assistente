@@ -54,7 +54,7 @@ internal abstract class LayeredWindow : Form
     }
 
     /// <summary>Shows the picture (premultiplied alpha) at a place on the screen.</summary>
-    protected void Present(Bitmap picture, Point at)
+    protected void Present(Bitmap picture, Point at, double opacity = 1)
     {
         var screen = GetDC(IntPtr.Zero);
         var memory = CreateCompatibleDC(screen);
@@ -64,7 +64,7 @@ internal abstract class LayeredWindow : Form
         {
             var size = new Size(picture.Width, picture.Height);
             var source = Point.Empty;
-            var blend = new Blend { SourceAlpha = 255, Format = 1 };
+            var blend = new Blend { SourceAlpha = (byte)(255 * opacity), Format = 1 };
             UpdateLayeredWindow(Handle, screen, ref at, ref size, memory, ref source, 0, ref blend, 2);
         }
         finally
@@ -76,7 +76,7 @@ internal abstract class LayeredWindow : Form
         }
     }
 
-    protected static Bitmap Canvas(int width, int height) => new(Math.Max(1, width), Math.Max(1, height), PixelFormat.Format32bppPArgb);
+    internal static Bitmap Canvas(int width, int height) => new(Math.Max(1, width), Math.Max(1, height), PixelFormat.Format32bppPArgb);
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     private struct Blend

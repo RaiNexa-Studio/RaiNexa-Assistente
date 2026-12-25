@@ -46,7 +46,8 @@ Ela começa enquanto você ainda fala. Dá pra emendar tudo numa frase só:
 | "Rainexa, de agora em diante anota tudo em tópicos" | Vira regra pra todas as tarefas |
 | "Rainexa, me mostra onde fica o botão de salvar" | Desenha um círculo no lugar |
 
-Ela responde por escrito, na barrinha. Se quiser voz, ligue em Configurações > RaiNexa.
+A resposta aparece inteira num balão no canto direito, embaixo, e some sozinha depois do tempo de ler. O clique passa por ele.
+A carinha no alto mostra o que ela ouviu e o passo do momento. Se quiser voz, ligue em Configurações > RaiNexa.
 
 **Ditar um texto:** segure **Ctrl direito**, fale e solte.
 

@@ -99,7 +99,7 @@ public sealed class ScreenAgent(IAgentEnvironment environment, LlmTransport tran
         Reply with JSON only, no code fences:
         {"say":"<what you are doing, very short, in the user's language>","status":"continue|done|give_up","actions":[{"type":"...","value":"...","risky":false}],"memory":"<progress so far>"}
         Keep that order: each action is carried out the moment you finish writing it, while you write the next.
-        When status is done or give_up, leave actions empty and put the outcome in say, in at most two short sentences.
+        When status is done or give_up, leave actions empty and put the outcome in say, in short sentences: what was done, what is missing and what the user must do, only what matters. The whole text is shown, up to about 600 characters.
         Send several actions in one turn (up to {{{MaxActionsPerTurn}}}) whenever you can predict the result of each; speed matters.
         Stop the list at the first action whose result you need to see.
         Actions:

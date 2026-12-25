@@ -82,17 +82,17 @@ internal sealed class Capsule : LayeredWindow
     /// <summary>What it is doing; stays until the work ends.</summary>
     public void Step(string text) => _step = text;
 
-    /// <summary>A reply or caption, shown long enough to be read.</summary>
-    public void Tell(string text, bool brief = false)
+    /// <summary>A short caption: what it heard or just did. Replies have a panel of their own.</summary>
+    public void Caption(string text)
     {
         _text = text;
-        _textUntil = DateTime.UtcNow + (brief ? TimeSpan.FromSeconds(2.5) : ReadingTime(text));
+        _textUntil = DateTime.UtcNow + TimeSpan.FromSeconds(2.5);
     }
 
     /// <summary>0 to 1 while something is being downloaded; negative when done.</summary>
     public void Progress(double value) => _progress = value;
 
-    public static TimeSpan ReadingTime(string text) => TimeSpan.FromSeconds(Math.Clamp(2.5 + (text.Length / 16.0), 4, 22));
+    public static TimeSpan ReadingTime(string text) => TimeSpan.FromSeconds(Math.Clamp(2.5 + (text.Length / 16.0), 4, 14));
 
     protected override void Dispose(bool disposing)
     {
@@ -114,7 +114,7 @@ internal sealed class Capsule : LayeredWindow
         var scale = DeviceDpi / 96f;
         var area = Screen.PrimaryScreen!.Bounds;
 
-        var size = Measure(text, replying ? 7 : 1);
+        var size = Measure(text, replying ? 3 : 1);
         var targetWidth = text.Length == 0 ? FaceSize : FaceSize + 8 + size.Width + 16;
         var targetHeight = Math.Max(FaceSize, size.Height + 20);
         _width = Approach(_width, targetWidth);
@@ -211,7 +211,7 @@ internal static class CapsuleArt
         g.DrawString(text, font, ink, lines, TextFormat);
     }
 
-    private static void PaintFace(Graphics g, PointF center, CapsuleMood mood, Look look, double progress)
+    public static void PaintFace(Graphics g, PointF center, CapsuleMood mood, Look look, double progress)
     {
         const float radius = 11.5f;
         var ring = new RectangleF(center.X - radius, center.Y - radius, radius * 2, radius * 2);
@@ -253,7 +253,7 @@ internal static class CapsuleArt
         }
     }
 
-    private static GraphicsPath Round(RectangleF r, float radius)
+    public static GraphicsPath Round(RectangleF r, float radius)
     {
         var d = Math.Min(Math.Min(radius * 2, r.Height), r.Width);
         var path = new GraphicsPath();
